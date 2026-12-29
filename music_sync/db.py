@@ -319,6 +319,8 @@ class Database:
     def not_on_spotify(self) -> list[tuple[Track, str]]:
         """Songs with a file that are in no liked songs, playlist or album any more. A file
         shared with a song that still is on Spotify doesn't count."""
+        if self.get_setting("last_check") is None:
+            return []  # nothing to compare with yet
         return [(_track(r), r["path"]) for r in self.con.execute(
             "SELECT s.*, f.path FROM song_files sf JOIN songs s ON s.uri = sf.uri JOIN files f ON f.id = sf.file_id "
             "WHERE NOT EXISTS (SELECT 1 FROM song_files o JOIN collection_songs cs ON cs.uri = o.uri "

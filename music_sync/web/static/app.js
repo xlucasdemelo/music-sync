@@ -120,10 +120,15 @@ function drawLibrary() {
     ? `Spotify checked ${new Date(state.last_check).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : "";
   document.querySelector(".legend").hidden = $("shelf").hidden = !checked;
 
-  if (!state.library.ok && state.library.dir) {
-    trouble(state.library.problem, h("button", {
-      type: "button", class: "small", onclick: () => act("/api/settings", { library_dir: state.library.dir }),
-    }, "Connect this folder"));
+  $("connect").hidden = true;
+  if (state.library.connectable) {
+    $("connect").replaceChildren(
+      h("div", null, h("h2", null, "Connect your music folder to start downloading"),
+        h("p", null, `Your songs are in ${state.library.dir}. Connecting adds one small marker file there, so music-sync can tell when the drive isn't plugged in.`)),
+      h("button", { type: "button", class: "primary", onclick: () => act("/api/settings", { library_dir: state.library.dir }) }, "Connect folder"));
+    $("connect").hidden = false;
+  } else if (!state.library.ok && state.library.dir) {
+    trouble(state.library.problem);
   }
   drawShelf();
   drawCollections();
@@ -191,7 +196,7 @@ function collectionRow(c) {
   if (open.has(c.id)) fill(c, inside);
   const cover = c.image
     ? h("img", { class: "cover", src: c.image, alt: "", loading: "lazy", width: 48, height: 48 })
-    : h("div", { class: "cover" });
+    : h("div", { class: "cover none", "aria-hidden": "true" }, c.kind === "liked" ? "♥" : "♪");
   return h("li", { "data-id": c.id },
     h("div", { class: `item${c.selected ? "" : " off"}` },
       h("input", {

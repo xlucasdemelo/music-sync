@@ -4,7 +4,9 @@ Keeps a local MP3 library in step with your Spotify library. It reads your liked
 songs, playlists and saved albums, shows what's new, and downloads what you don't
 have yet. Soulseek is the first downloader; others can be added.
 
-This is the command-line core. A web page is planned.
+```bash
+music-sync web    # opens http://127.0.0.1:8765
+```
 
 Only download music you have the right to. What's legal depends on the song's
 licence and your country.
@@ -25,6 +27,9 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 ```
 
 ## Use
+
+`music-sync web` does everything from the browser, including the setup above. Only this
+computer can open it. The same things work from the terminal:
 
 ```bash
 music-sync check                  # what changed on Spotify

@@ -26,7 +26,7 @@ from music_sync.downloaders import REGISTRY, enabled
 from music_sync.downloaders.base import DownloaderError, Event
 from music_sync.importer import RECORD_NAME, import_library
 from music_sync.job import run_job, update_playlists
-from music_sync.library import Library, LibraryUnavailable, choose_folder
+from music_sync.library import MARKER_FILE, Library, LibraryUnavailable, choose_folder
 from music_sync.models import Track
 from music_sync.spotify import REDIRECT_URI, SpotifyError, check, make_client
 
@@ -154,6 +154,7 @@ class Runner:
 
     async def check(self) -> tuple[str, str]:
         loop = asyncio.get_running_loop()
+        first = self.db.get_setting("last_check") is None
 
         def report(message: str) -> None:
             if self.stopping:
@@ -171,7 +172,9 @@ class Runner:
             update_playlists(self.db, self.library())
         for w in r.warnings:
             self.say(w)
-        return "done", f"{r.added_songs} songs added and {r.removed_songs} removed on Spotify since the last check."
+        if first:
+            return "done", f"Found {r.added_songs:,} songs on Spotify."
+        return "done", f"{r.added_songs:,} songs added and {r.removed_songs:,} removed on Spotify since the last check."
 
     async def download(self, retry: bool, only: set[str] | None) -> tuple[str, str]:
         ids = self.db.downloader_ids()
@@ -296,7 +299,10 @@ def create_app(db: Database, data: Path) -> FastAPI:
             runner.library().check()
         except LibraryUnavailable as e:
             trouble = str(e)
-        return {"dir": folder, "ok": trouble is None, "problem": trouble, "songs": n["with_file"], "files": n["files"]}
+        # your music is there, only our marker isn't: the page offers to connect the folder
+        connectable = bool(trouble and folder and not (Path(folder) / MARKER_FILE).exists()
+                           and any((Path(folder) / rel).is_file() for rel in db.all_paths()[:20]))
+        return {"dir": folder, "ok": trouble is None, "problem": trouble, "connectable": connectable, "songs": n["with_file"], "files": n["files"]}
 
     @app.get("/api/state")
     async def state():

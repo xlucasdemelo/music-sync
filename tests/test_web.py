@@ -54,7 +54,7 @@ def test_page_and_state_before_setup(web):
 
 def test_check_then_choose_then_download(web):
     a = ready(web)
-    assert a["kind"] == "check" and a["state"] == "done" and "3 songs added" in a["message"]
+    assert a["kind"] == "check" and a["state"] == "done" and a["message"] == "Found 3 songs on Spotify."
     assert web.get("/api/state").json()["ready"] == 3
     assert web.post("/api/collections/playlist:p", json={"selected": False}).status_code == 200
     assert web.get("/api/state").json()["ready"] == 2
@@ -65,6 +65,24 @@ def test_check_then_choose_then_download(web):
     assert cols["liked"]["have"] == 2 and cols["playlist:p"]["selected"] is False
     songs = web.get("/api/collections/liked").json()
     assert [(s["title"], s["have"]) for s in songs] == [("Song a", True), ("Song b", True)]
+
+
+def test_second_check_reports_changes(web):
+    ready(web)
+    web.spotify.liked.pop()
+    web.post("/api/check")
+    assert idle(web)["message"] == "0 songs added and 1 removed on Spotify since the last check."
+
+
+def test_imported_library_before_the_first_check(web):
+    """Nothing counts as removed yet, and a folder that only lacks our marker can be connected."""
+    web.db.import_entries({"spotify:track:a": {"status": "done", "path": "x.mp3", "artist": "A", "title": "T"}})
+    web.db.set_setting("library_dir", str(web.music))
+    s = web.get("/api/state").json()
+    assert s["removed"] == 0 and s["library"]["connectable"] is False
+    (web.music / "x.mp3").write_bytes(b"x")
+    s = web.get("/api/state").json()
+    assert s["library"]["ok"] is False and s["library"]["connectable"] is True
 
 
 def test_missing_and_retry_one(web):
