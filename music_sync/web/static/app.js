@@ -119,6 +119,12 @@ function drawLibrary() {
   $("checked").textContent = checked
     ? `Spotify checked ${new Date(state.last_check).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : "";
   document.querySelector(".legend").hidden = $("shelf").hidden = !checked;
+  const { ready_bytes: needs, library: { free_bytes: free } } = state;
+  $("space").hidden = !checked || !needs;
+  if (needs) {
+    $("space").textContent = `The new songs need up to ${size(needs)}.`
+      + (free == null ? "" : ` ${size(free)} is free${free < needs ? ", so they may not all fit. Untick some playlists, or make room first." : "."}`);
+  }
 
   $("connect").hidden = true;
   if (state.library.connectable) {
@@ -132,6 +138,11 @@ function drawLibrary() {
   }
   drawShelf();
   drawCollections();
+}
+
+function size(bytes) {
+  const gb = bytes / 1e9;
+  return gb < 1 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${nf.format(gb < 10 ? Math.round(gb * 10) / 10 : Math.round(gb))} GB`;
 }
 
 function drawShelf() {
@@ -297,7 +308,7 @@ function drawActivity(a) {
   $("act-current").replaceChildren(...a.current.map((s) => songRow(s,
     s.status === "searching" ? "Searching" : s.status === "waiting" ? "Waiting for a source" : `${Math.round(s.percent)}%`)));
   $("act-more").hidden = !a.finished.length && !a.notices.length;
-  $("act-notices").replaceChildren(...a.notices.slice().reverse().map((n) => h("li", null, h("time", null, n.time), n.text)));
+  $("act-notices").replaceChildren(...a.notices.slice().reverse().map((n) => h("li", null, h("time", null, new Date(n.time * 1000).toLocaleTimeString([], { timeStyle: "short" })), n.text)));
   $("act-finished").replaceChildren(...a.finished.map((s) => songRow(s, s.status === "done" ? "Downloaded" : s.status === "failed" ? "Download failed" : "Not found")));
 }
 
@@ -327,7 +338,8 @@ function listen() {
 
 async function loadSettings() {
   const s = await api("/api/settings");
-  $("form-folder").elements.library_dir.value = s.library_dir;
+  $("form-folder").elements.library_dir.value = s.library_dir || s.suggested_dir;
+  $("navidrome-docker").hidden = !s.suggested_dir;
   $("form-spotify").elements.spotify_client_id.value = s.spotify_client_id;
   $("redirect").textContent = s.redirect_uri;
   $("signin").hidden = !s.spotify_client_id;

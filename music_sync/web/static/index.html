@@ -21,7 +21,7 @@
 </header>
 
 <main>
-  <div id="offline" class="notice bad" role="alert" hidden>music-sync isn't running. Start it again with <code>music-sync web</code>; this page reconnects by itself.</div>
+  <div id="offline" class="notice bad" role="alert" hidden>music-sync isn't running. Start it again with <code>music-sync web</code>, or <code>docker compose up -d</code> if you use Docker; this page reconnects by itself.</div>
   <div id="trouble" class="notice bad" hidden></div>
 
   <section id="page-library" hidden>
@@ -35,6 +35,7 @@
           <button id="download" class="primary" type="button">Download</button>
         </div>
       </div>
+      <p id="space" class="hint" hidden></p>
       <div id="shelf" class="shelf" aria-hidden="true"></div>
       <p class="legend">
         <span><i class="k have"></i>in your library</span><span><i class="k new"></i>ready to download</span><span><i class="k missing"></i>not found</span>
@@ -119,6 +120,7 @@
       <label class="tickline"><input type="checkbox" name="navidrome_enabled"> Update Navidrome after each download</label>
       <label class="tickline"><input type="checkbox" name="navidrome_complete_albums"> <span>Keep saved albums whole<small>Copies songs that are stored under another album into the saved one. Uses some extra space.</small></span></label>
       <div class="row"><button type="submit">Save</button><button type="button" id="test-navidrome">Test login</button><button type="button" id="update-navidrome">Update now</button><p class="result" role="status"></p></div>
+      <p class="hint" id="navidrome-docker" hidden>For a Navidrome on this computer, use <code>http://host.docker.internal:4533</code>. Inside Docker, <code>localhost</code> means music-sync itself. If that doesn't connect, see Navidrome in the README.</p>
       <p class="hint">A favourite you remove in Navidrome stays removed, unless you press Update now.</p>
     </form>
   </section>

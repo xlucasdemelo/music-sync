@@ -7,7 +7,9 @@ import csv
 import io
 import json
 import logging
+import os
 import secrets
+import shutil
 import time
 import webbrowser
 from collections.abc import AsyncIterator, Coroutine
@@ -38,6 +40,8 @@ STATIC = Path(__file__).parent / "static"
 KEEP_NOTICES = 50
 KEEP_FINISHED = 200
 BITRATES = (128, 192, 256, 320)
+BYTES_PER_SECOND = 40_000  # an MP3 at 320 kbit/s, the largest there is
+USUAL_LENGTH_S = 240       # for the few songs without a known length
 
 
 class Problem(Exception):
@@ -111,7 +115,7 @@ class Runner:
                 "finished": self.finished[-KEEP_FINISHED:][::-1], "notices": self.notices[-KEEP_NOTICES:]}
 
     def say(self, text: str) -> None:
-        self.notices.append({"time": time.strftime("%H:%M"), "text": text})
+        self.notices.append({"time": time.time(), "text": text})
         self.version += 1
 
     def start(self, kind: str, work: Coroutine) -> None:
@@ -329,27 +333,33 @@ def create_app(db: Database, data: Path) -> FastAPI:
 
     def library_state() -> dict:
         n = db.counts()
-        folder, trouble = db.get_setting("library_dir"), None
+        folder, trouble, free = db.get_setting("library_dir"), None, None
         try:
-            runner.library().check()
-        except LibraryUnavailable as e:
+            library = runner.library()
+            library.check()
+            free = shutil.disk_usage(library.root).free
+        except (LibraryUnavailable, OSError) as e:
             trouble = str(e)
         # your music is there, only our marker isn't: the page offers to connect the folder
         connectable = bool(trouble and folder and not (Path(folder) / MARKER_FILE).exists()
                            and any((Path(folder) / rel).is_file() for rel in db.all_paths()[:20]))
-        return {"dir": folder, "ok": trouble is None, "problem": trouble, "connectable": connectable, "songs": n["with_file"], "files": n["files"]}
+        return {"dir": folder, "ok": trouble is None, "problem": trouble, "connectable": connectable, "songs": n["with_file"], "files": n["files"],
+                "free_bytes": free}
 
     @app.get("/api/state")
     async def state():
         ids = db.downloader_ids()
         have, total = db.coverage()
+        needed = db.needed(ids)
         return {
             "have": have, "total": total,
             "library": library_state(),
             "spotify": {"app": bool(db.get_setting("spotify_client_id")), "signed_in": token_path(data).exists()},
             "soulseek": {"account": bool(db.get_setting("soulseek_username") and db.get_setting("soulseek_password"))},
             "last_check": db.get_setting("last_check"),
-            "ready": len(db.needed(ids)), "missing": len(db.missing(ids)), "removed": len(db.not_on_spotify()),
+            "ready": len(needed),
+            "ready_bytes": round(sum(t.duration_s or USUAL_LENGTH_S for t in needed) * BYTES_PER_SECOND),
+            "missing": len(db.missing(ids)), "removed": len(db.not_on_spotify()),
             "activity": runner.snapshot()}
 
     @app.get("/api/events")
@@ -420,6 +430,7 @@ def create_app(db: Database, data: Path) -> FastAPI:
     @app.get("/api/settings")
     async def settings():
         return {"library_dir": db.get_setting("library_dir") or "",
+                "suggested_dir": os.environ.get("MUSIC_SYNC_LIBRARY") or "",  # set in the Docker image
                 "spotify_client_id": db.get_setting("spotify_client_id") or "", "redirect_uri": REDIRECT_URI,
                 "soulseek_username": db.get_setting("soulseek_username") or "",
                 "soulseek_password_set": bool(db.get_setting("soulseek_password")),
@@ -514,6 +525,8 @@ def create_app(db: Database, data: Path) -> FastAPI:
 def serve(db: Database, data: Path, open_browser: bool = True) -> None:
     import uvicorn
     url = f"http://{HOST}:{PORT}"
+    # a container has to listen to more; compose.yaml then only lets this computer in
+    listen = os.environ.get("MUSIC_SYNC_LISTEN") or HOST
 
     class Server(uvicorn.Server):
         async def startup(self, sockets=None):
@@ -522,5 +535,5 @@ def serve(db: Database, data: Path, open_browser: bool = True) -> None:
                 print(f"music-sync is running at {url}  (Ctrl+C stops it)", flush=True)
                 if open_browser:
                     webbrowser.open(url)
-    Server(uvicorn.Config(create_app(db, data), host=HOST, port=PORT, log_level="warning",
+    Server(uvicorn.Config(create_app(db, data), host=listen, port=PORT, log_level="warning",
                           timeout_graceful_shutdown=3)).run()

@@ -277,3 +277,46 @@ def test_navidrome_settings(web):
     s = web.get("/api/settings").json()
     assert s["navidrome_enabled"] is False and s["navidrome_url"] == ND["navidrome_url"]
     assert web.post("/api/settings", json={"navidrome_url": "ftp://x"}).status_code == 400
+
+
+# ---- Docker and first setup ----------------------------------------------------
+
+def test_state_estimates_the_space_the_new_songs_need(web, monkeypatch):
+    ready(web)
+    s = web.get("/api/state").json()
+    assert s["ready_bytes"] == 3 * 10 * 40_000  # three songs of 10 s at 320 kbit/s
+    assert s["library"]["free_bytes"] > 0
+
+
+def test_song_without_a_length_counts_as_an_average_one(web):
+    web.spotify.liked[0]["duration_ms"] = None
+    ready(web)
+    assert web.get("/api/state").json()["ready_bytes"] == 2 * 10 * 40_000 + 240 * 40_000
+
+
+def test_container_suggests_its_music_folder(web, monkeypatch):
+    assert web.get("/api/settings").json()["suggested_dir"] == ""
+    monkeypatch.setenv("MUSIC_SYNC_LIBRARY", "/music")
+    s = web.get("/api/settings").json()
+    assert (s["library_dir"], s["suggested_dir"]) == ("", "/music")
+
+
+@pytest.mark.parametrize("value, host", [(None, "127.0.0.1"), ("0.0.0.0", "0.0.0.0")])
+def test_listens_on_this_computer_only_unless_told_otherwise(tmp_path, monkeypatch, value, host):
+    import uvicorn
+    monkeypatch.delenv("MUSIC_SYNC_LISTEN", raising=False)
+    if value:
+        monkeypatch.setenv("MUSIC_SYNC_LISTEN", value)
+    seen = []
+    monkeypatch.setattr(uvicorn.Server, "run", lambda self: seen.append(self.config.host))
+    srv.serve(Database(tmp_path / "x.db"), tmp_path, open_browser=False)
+    assert seen == [host]
+
+
+def test_times_say_their_timezone(web):
+    """A container runs in UTC; the browser has to be able to show local time."""
+    from datetime import datetime
+    ready(web)
+    s = web.get("/api/state").json()
+    assert datetime.fromisoformat(s["last_check"]).tzinfo is not None
+    assert all(abs(n["time"] - time.time()) < 60 for n in s["activity"]["notices"]) and s["activity"]["notices"]

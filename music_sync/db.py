@@ -84,7 +84,7 @@ class AccountMismatch(Exception):
 
 
 def _now() -> str:
-    return datetime.now().isoformat(timespec="seconds")
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 def _track(row: sqlite3.Row) -> Track:
