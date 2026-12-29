@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "music-sync"
+version = "0.1.0"
+description = "Keep a local music library in step with your Spotify library"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+dependencies = ["aioslsk>=1.7", "mutagen>=1.47", "spotipy>=2.24"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+music-sync = "music_sync.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["music_sync*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
