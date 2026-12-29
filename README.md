@@ -2,7 +2,7 @@
 
 Keeps a local MP3 library in step with your Spotify library. It reads your liked
 songs, playlists and saved albums, shows what's new, and downloads what you don't
-have yet. Soulseek is the first downloader; others can be added.
+have yet, from Soulseek and, if you switch it on, YouTube. Other downloaders can be added.
 
 ```bash
 music-sync web    # opens http://127.0.0.1:8765
@@ -76,6 +76,17 @@ music-sync status
   drive isn't plugged in) nothing is downloaded.
 - Settings, logins and the log are in `~/.local/share/music-sync` (or
   `$MUSIC_SYNC_DATA`), readable only by you.
+
+## YouTube
+
+Optional, and off at first. Under Settings, switch it on to try songs Soulseek couldn't find.
+Only videos with the right artist, title and length are used, so live versions and covers are
+skipped. The sound is a bit less good than a 320 kbps MP3. Downloading goes against YouTube's
+terms; whether to use it is your decision.
+
+Without Docker it needs `ffmpeg` and either [Deno](https://deno.com) or Node.js 22+. YouTube
+changes often: if it stops working, update with `.venv/bin/pip install -U 'yt-dlp[default]'`
+(with Docker: `docker compose build --pull --no-cache`).
 
 ## Navidrome
 

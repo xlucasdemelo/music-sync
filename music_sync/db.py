@@ -136,6 +136,11 @@ class Database:
     def downloader_ids(self) -> list[str]:
         return json.loads(self.get_setting("downloaders") or '["soulseek"]')
 
+    def use_downloader(self, downloader: str, on: bool) -> None:
+        """A newly added one comes last: it gets what the others couldn't find."""
+        ids = [i for i in self.downloader_ids() if i != downloader or on]
+        self.set_setting("downloaders", json.dumps(ids if downloader in ids or not on else [*ids, downloader]))
+
     # ---- what's on Spotify -----------------------------------------------
 
     def _songs_in_collections(self) -> set[str]:

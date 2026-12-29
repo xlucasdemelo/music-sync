@@ -320,3 +320,13 @@ def test_times_say_their_timezone(web):
     s = web.get("/api/state").json()
     assert datetime.fromisoformat(s["last_check"]).tzinfo is not None
     assert all(abs(n["time"] - time.time()) < 60 for n in s["activity"]["notices"]) and s["activity"]["notices"]
+
+
+def test_switching_youtube_on_offers_the_missing_songs_again(web):
+    ready(web)
+    web.db.record_attempt("spotify:track:a", "soulseek", "not_found")
+    assert web.get("/api/settings").json()["youtube_enabled"] is False
+    assert web.get("/api/state").json()["missing"] == 1
+    assert web.post("/api/settings", json={"youtube_enabled": True}).status_code == 200
+    s = web.get("/api/state").json()
+    assert (s["missing"], s["ready"]) == (0, 3) and web.get("/api/settings").json()["youtube_enabled"] is True

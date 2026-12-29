@@ -349,6 +349,7 @@ async function loadSettings() {
   f.soulseek_password.placeholder = s.soulseek_password_set ? "Saved. Type here only to change it" : "";
   f.soulseek_min_bitrate.replaceChildren(...s.bitrates.map((b) => h("option", { value: b, selected: b === s.soulseek_min_bitrate }, `${b} kbps`)));
   $("test-soulseek").disabled = !s.soulseek_password_set;
+  $("form-youtube").elements.youtube_enabled.checked = s.youtube_enabled;
   const n = $("form-navidrome").elements;
   n.navidrome_url.value = s.navidrome_url;
   n.navidrome_username.value = s.navidrome_username;
@@ -373,7 +374,7 @@ async function report(form, work) {
   }
 }
 
-for (const id of ["form-folder", "form-spotify", "form-soulseek", "form-navidrome"]) {
+for (const id of ["form-folder", "form-spotify", "form-soulseek", "form-youtube", "form-navidrome"]) {
   $(id).addEventListener("submit", (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target));
@@ -387,6 +388,7 @@ for (const id of ["form-folder", "form-spotify", "form-soulseek", "form-navidrom
   });
 }
 $("test-soulseek").addEventListener("click", () => report($("form-soulseek"), () => api("/api/test/soulseek", {})));
+$("test-youtube").addEventListener("click", () => report($("form-youtube"), () => api("/api/test/youtube", {})));
 $("test-navidrome").addEventListener("click", () => report($("form-navidrome"), () => api("/api/test/navidrome", {})));
 $("update-navidrome").addEventListener("click", async () => {
   try {

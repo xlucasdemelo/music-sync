@@ -281,6 +281,7 @@ class SettingsIn(BaseModel):
     soulseek_username: str | None = None
     soulseek_password: str | None = None
     soulseek_min_bitrate: int | None = None
+    youtube_enabled: bool | None = None
     navidrome_url: str | None = None
     navidrome_username: str | None = None
     navidrome_password: str | None = None
@@ -435,6 +436,7 @@ def create_app(db: Database, data: Path) -> FastAPI:
                 "soulseek_username": db.get_setting("soulseek_username") or "",
                 "soulseek_password_set": bool(db.get_setting("soulseek_password")),
                 "soulseek_min_bitrate": int(db.get_setting("soulseek_min_bitrate") or 192), "bitrates": BITRATES,
+                "youtube_enabled": "youtube" in db.downloader_ids(),
                 "navidrome_url": db.get_setting("navidrome_url") or "",
                 "navidrome_username": db.get_setting("navidrome_username") or "",
                 "navidrome_password_set": bool(db.get_setting("navidrome_password")),
@@ -468,6 +470,8 @@ def create_app(db: Database, data: Path) -> FastAPI:
         for key in ("soulseek_password", "navidrome_password"):
             if value := getattr(body, key):
                 db.set_setting(key, value)
+        if body.youtube_enabled is not None:
+            db.use_downloader("youtube", body.youtube_enabled)
         for key in ("navidrome_enabled", "navidrome_complete_albums"):
             if (value := getattr(body, key)) is not None:
                 db.set_setting(key, "1" if value else "0")

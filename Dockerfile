@@ -1,9 +1,12 @@
 FROM python:3.12-slim
 
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
 COPY music_sync ./music_sync
-RUN pip install --no-cache-dir . && rm -rf build
+# deno: yt-dlp needs it for YouTube
+RUN pip install --no-cache-dir . deno && rm -rf build
 
 COPY docker/entrypoint.sh /entrypoint.sh
 ENV PYTHONUNBUFFERED=1 \

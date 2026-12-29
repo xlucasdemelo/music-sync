@@ -9,7 +9,7 @@ description = "Keep a local music library in step with your Spotify library"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
-dependencies = ["aioslsk>=1.7", "mutagen>=1.47", "spotipy>=2.24",
+dependencies = ["aioslsk>=1.7", "mutagen>=1.47", "spotipy>=2.24", "yt-dlp[default]>=2026.12",
                 "fastapi>=0.110", "uvicorn>=0.27"]
 
 [project.optional-dependencies]

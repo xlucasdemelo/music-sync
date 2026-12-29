@@ -8,9 +8,11 @@ from collections.abc import Callable
 from music_sync.db import Database
 from music_sync.downloaders.base import Downloader
 from music_sync.downloaders.soulseek import SoulseekDownloader
+from music_sync.downloaders.youtube import YouTubeDownloader
 
 REGISTRY: dict[str, Callable[[Database], Downloader]] = {
     "soulseek": SoulseekDownloader,
+    "youtube": YouTubeDownloader,  # off until switched on in the settings
 }
 
 

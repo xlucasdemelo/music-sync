@@ -74,7 +74,7 @@
   <section id="page-missing" hidden>
     <div class="headline"><h1>Missing songs</h1>
       <div class="actions"><a class="button" href="/api/missing.csv" download>Save as CSV</a><button id="retry-all" class="primary" type="button">Try all again</button></div></div>
-    <p class="lead">Nobody was sharing these when they were last tried, or the download failed. People come and go on Soulseek, so trying again after a few days often helps.</p>
+    <p class="lead">These couldn't be found when they were last tried, or the download failed. People come and go on Soulseek, so trying again after a few days often helps.</p>
     <input id="missing-search" type="search" placeholder="Find a song, artist, album or playlist" aria-label="Find a missing song">
     <ul id="missing-list" class="songs"></ul>
   </section>
@@ -110,6 +110,12 @@
       <label>Password <input name="soulseek_password" type="password" autocomplete="new-password"></label>
       <label>Lowest MP3 quality <select name="soulseek_min_bitrate"></select></label>
       <div class="row"><button type="submit">Save</button><button type="button" id="test-soulseek">Test login</button><p class="result" role="status"></p></div>
+    </form>
+    <form id="form-youtube" class="panel setting">
+      <h2>YouTube <small>(optional)</small></h2>
+      <p>Tries the songs Soulseek couldn't find. The sound is a bit less good than a 320 kbps MP3. Downloading goes against YouTube's terms, so whether to use it is up to you. Only download music you have the right to.</p>
+      <label class="tickline"><input type="checkbox" name="youtube_enabled"> Look on YouTube for songs Soulseek doesn't have</label>
+      <div class="row"><button type="submit">Save</button><button type="button" id="test-youtube">Test</button><p class="result" role="status"></p></div>
     </form>
     <form id="form-navidrome" class="panel setting">
       <h2>Navidrome <small>(optional)</small></h2>
