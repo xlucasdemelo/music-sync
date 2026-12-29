@@ -7,6 +7,7 @@ import asyncio
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from music_sync.db import Database
 from music_sync.downloaders.base import Downloader, DownloaderError, Event, Report
@@ -85,8 +86,14 @@ async def _download(db: Database, library: Library, downloaders: Sequence[Downlo
                         db.record_attempt(event.uri, d.id, event.kind)
                 report(event)
 
+            def accept(track: Track, file: Path, source: dict) -> bool:
+                ok = library.accept(track, file, source)
+                if ok:
+                    report(Event("done", track.uri))
+                return ok
+
             try:
-                await d.run(todo, library.incoming(d.id), library.accept, on_event)
+                await d.run(todo, library.incoming(d.id), accept, on_event)
             except LibraryUnavailable:
                 raise
             except Exception as e:

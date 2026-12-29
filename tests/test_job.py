@@ -174,3 +174,9 @@ async def test_drive_gone_mid_job_marks_nothing_failed(db, lib, fake):
     assert r.state == "error" and "drive" in r.message
     assert db.path_of("a") and db.attempted_by("one") == set()
     assert uris(db.needed(["one"])) == ["b", "c"]
+
+
+async def test_songs_are_announced_only_once_accepted(db, lib, fake, events):
+    db.apply_snapshot(snap(liked=["a", "b"], songs=[T("b", dur=60_000)]))
+    await go(db, lib, fake(plan={"b": "wrong"}), events=events)
+    assert [e.uri for e in events if e.kind == "done"] == ["a"]
