@@ -71,6 +71,10 @@ class MissingSong:
     attempts: dict[str, str]  # downloader id -> "failed" | "not_found"
 
 
+class AccountMismatch(Exception):
+    """A different Spotify account than the one this library belongs to."""
+
+
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
@@ -127,6 +131,10 @@ class Database:
 
     def apply_snapshot(self, snap: Snapshot) -> CheckResult:
         """Make the stored collections match Spotify. All or nothing. Never touches files."""
+        owner = self.get_setting("spotify_profile")
+        if owner not in (None, snap.profile_id):
+            raise AccountMismatch(f"This library belongs to the Spotify account {owner}, but you're signed in "
+                                  f"as {snap.profile_id}. Nothing was changed.")
         with self.con:
             songs_before = self._songs_in_collections()
             old = {r["id"]: r["name"] for r in self.con.execute("SELECT id, name FROM collections")}
