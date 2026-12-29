@@ -180,3 +180,10 @@ async def test_songs_are_announced_only_once_accepted(db, lib, fake, events):
     db.apply_snapshot(snap(liked=["a", "b"], songs=[T("b", dur=60_000)]))
     await go(db, lib, fake(plan={"b": "wrong"}), events=events)
     assert [e.uri for e in events if e.kind == "done"] == ["a"]
+
+
+async def test_only_these_songs(db, lib, fake):
+    db.apply_snapshot(snap(liked=["a", "b", "c"]))
+    one = fake()
+    await go(db, lib, one, retry=True, only={"b"})
+    assert one.batches == [["b"]]

@@ -12,10 +12,11 @@ from music_sync.models import Track
 
 @dataclass(frozen=True)
 class Event:
-    # from downloaders: "progress" | "not_found" | "failed" | "paused" | "notice"
+    # from downloaders: "searching" | "waiting" (for a source) | "progress" |
+    # "not_found" | "failed" | "paused" | "notice"
     # from the job itself: "done" (checked and in the library)
     kind: str
-    uri: str | None = None        # set for progress, not_found, failed and done
+    uri: str | None = None        # set for all but paused and notice
     message: str = ""
     percent: float | None = None
 

@@ -18,8 +18,8 @@ from music_sync.db import AccountMismatch, Database
 from music_sync.downloaders import enabled
 from music_sync.downloaders.base import DownloaderError, Event
 from music_sync.importer import import_library
-from music_sync.job import JobResult, run_job
-from music_sync.library import Library, LibraryUnavailable
+from music_sync.job import JobResult, run_job, update_playlists
+from music_sync.library import Library, LibraryUnavailable, choose_folder
 from music_sync.spotify import REDIRECT_URI, SpotifyError, check, make_client
 
 log = logging.getLogger("music_sync")
@@ -66,13 +66,8 @@ def _spotify(db: Database):
 
 def cmd_setup(db: Database, args) -> None:
     if args.library:
-        folder = Path(args.library).expanduser().resolve()
-        library, known = Library(folder, db), db.all_paths()
-        if known and folder.is_dir() and not any((folder / rel).is_file() for rel in known):
-            raise UserError(f"{folder} has none of your {len(known)} downloaded files. Move your music there "
-                            "first; otherwise all of it would be downloaded again.")
-        library.set_up()
-        db.set_setting("library_dir", str(folder))
+        known = db.all_paths()
+        folder = choose_folder(db, args.library).root
         print(f"Music folder: {folder}")
         if (folder / ".library.json").exists() and not known:
             print("It has a library made by soulseek-dl. Run `music-sync import` to bring it in.")
@@ -113,10 +108,13 @@ def cmd_import(db: Database, args) -> None:
 
 def cmd_check(db: Database, args) -> None:
     result = check(_spotify(db), db, lambda message: print(message, flush=True))
+    if db.get_setting("library_dir"):
+        update_playlists(db, _library(db))
     print(f"\n{result.added_songs} songs added, {result.removed_songs} removed since the last check.")
     for label, names in (("New", result.new_collections), ("Gone", result.removed_collections)):
         if names:
-            print(f"{label}: {', '.join(names)}")
+            more = f" and {len(names) - 10} more" if len(names) > 10 else ""
+            print(f"{label}: {', '.join(names[:10])}{more}")
     for w in result.warnings:
         print(f"! {w}")
     print(f"{len(db.needed(db.downloader_ids()))} songs ready to download.")
@@ -138,12 +136,17 @@ def cmd_select(db: Database, args) -> None:
         db.set_selected(i, args.command == "select")
 
 
+def cmd_web(db: Database, args) -> None:
+    from music_sync.web.server import serve
+    serve(db, data_dir(), open_browser=not args.no_browser)
+
+
 async def _run_job(db: Database, library: Library, args) -> JobResult:
     asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
     titles = {t.uri: f"{t.first_artist} - {t.title}" for t in db.needed(db.downloader_ids(), args.retry)}
 
     def show(e: Event) -> None:
-        if e.kind == "progress":
+        if e.kind in ("searching", "waiting", "progress"):
             return
         if e.kind == "done":
             print(f"+ {titles.get(e.uri, e.uri)}", flush=True)
@@ -209,6 +212,8 @@ def build_parser() -> argparse.ArgumentParser:
         s.set_defaults(run=run, lock=lock)
         return s
 
+    add("web", cmd_web, "Open music-sync in your browser. Ctrl+C stops it.").add_argument(
+        "--no-browser", action="store_true", help="only start it")
     s = add("setup", cmd_setup, "Set the music folder, Spotify app and Soulseek account.")
     s.add_argument("--library", metavar="FOLDER", help="where your music goes")
     s.add_argument("--client-id", metavar="ID", help="Client ID of your Spotify app")
@@ -236,6 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     log.addHandler(handler)
     log.setLevel(logging.INFO)
     log.propagate = False
+    logging.getLogger("aioslsk").addHandler(logging.NullHandler())  # chatty about every unreachable user
     try:
         if args.lock:
             with only_one_running():

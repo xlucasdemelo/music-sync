@@ -129,6 +129,13 @@ def test_track_survives_storage(db):
     assert db.needed(["soulseek"]) == [t]
 
 
+def test_coverage_counts_each_song_on_spotify_once(db):
+    db.apply_snapshot(snap(liked=["a", "b"], **{"playlist:p": ["b", "c"]}))
+    db.add_file("a", "a.mp3", {})
+    db.apply_snapshot(snap(liked=["a", "b"], **{"playlist:p": ["b", "c"]}))
+    assert db.coverage() == (1, 3)
+
+
 def test_jobs_are_recorded(db):
     job = db.start_job()
     db.finish_job(job, "done", {"downloaded": 2})
@@ -142,3 +149,12 @@ def test_database_file_is_private_and_reopens(tmp_path):
     assert stat.S_IMODE(p.stat().st_mode) == 0o600
     assert Database(p).get_setting("k") == "v"
     assert Database(p).get_setting("nope") is None
+
+
+def test_not_on_spotify(db):
+    db.apply_snapshot(snap(liked=["a", "b", "c", "d"], songs=[T("c", isrc="X"), T("d", isrc="X")]))
+    for u in "abc":
+        db.add_file(u, f"{u}.mp3", {})
+    assert db.not_on_spotify() == []
+    db.apply_snapshot(snap(liked=["b", "d"]))  # d shares c's file, so that file is still wanted
+    assert [(t.uri, p) for t, p in db.not_on_spotify()] == [("a", "a.mp3")]

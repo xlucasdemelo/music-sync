@@ -28,12 +28,14 @@ class JobResult:
 
 
 async def run_job(db: Database, library: Library, downloaders: Sequence[Downloader], report: Report,
-                  limit: int | None = None, retry: bool = False) -> JobResult:
+                  limit: int | None = None, retry: bool = False,
+                  only: set[str] | None = None) -> JobResult:
+    """`only`: consider just these songs."""
     library.reconcile()
     library.clear_incoming()
     before = db.counts()
     db.link_known_recordings()
-    songs = db.needed([d.id for d in downloaders], retry)[:limit]
+    songs = [t for t in db.needed([d.id for d in downloaders], retry) if only is None or t.uri in only][:limit]
     job_id = db.start_job()
     state, message = "error", "The download stopped unexpectedly."
 
@@ -53,14 +55,18 @@ async def run_job(db: Database, library: Library, downloaders: Sequence[Download
         raise
     finally:
         library.clear_incoming()
-        try:
-            library.check()
-            write_playlists(library.root, db)
-        except (LibraryUnavailable, OSError) as e:
-            log.warning("Playlists not updated: %s", e)
+        update_playlists(db, library)
         r = result()
         db.finish_job(job_id, state, {"downloaded": r.downloaded, "linked": r.linked, "missing": r.missing})
     return r
+
+
+def update_playlists(db: Database, library: Library) -> None:
+    try:
+        library.check()
+        write_playlists(library.root, db)
+    except (LibraryUnavailable, OSError) as e:
+        log.warning("Playlists not updated: %s", e)
 
 
 async def _download(db: Database, library: Library, downloaders: Sequence[Downloader], report: Report,

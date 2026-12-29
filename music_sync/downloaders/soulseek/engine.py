@@ -142,6 +142,7 @@ class _Engine:
             while len(self.active) >= self.cfg.workers * 2:
                 await asyncio.wait(set(self.active), return_when=asyncio.FIRST_COMPLETED)
             track = queue.popleft()
+            self.report(Event("searching", track.uri))
             try:
                 cands = await self.find(track)
             except Exception as e:
@@ -198,6 +199,7 @@ class _Engine:
             self.note(f"Internal error in a download: {error!r}")
 
     async def fetch(self, track: Track, cands: list[Candidate]) -> None:
+        self.report(Event("waiting", track.uri))
         async with self.workers:
             while True:
                 for c in cands[: self.cfg.tries]:

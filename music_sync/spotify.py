@@ -109,6 +109,14 @@ def _pages(sp, page: dict | None) -> list[dict]:
     return items
 
 
+def _image(obj: dict) -> str | None:
+    """The smallest cover that still looks sharp in a list."""
+    images = [i for i in obj.get("images") or [] if i and i.get("url")]
+    big_enough = [i for i in images if (i.get("width") or 0) >= 150]
+    pick = min(big_enough, key=lambda i: i["width"]) if big_enough else (images[0] if images else None)
+    return pick["url"] if pick else None
+
+
 def _album_tracks(sp, album: dict) -> list[Track]:
     """Every track of a saved album. The album's own track list has no ISRCs, so look those up."""
     info = {k: v for k, v in album.items() if k != "tracks"}
@@ -155,7 +163,7 @@ def fetch_snapshot(sp, known_playlists: dict[str, str], known_albums: set[str],
                     raise
                 snap.warnings.append(f"Couldn't read the playlist “{name}”; its songs were left as they were.")
                 uris, version = None, known_playlists.get(cid)  # the old version: tried again next time
-        snap.collections.append(Collection(cid, "playlist", name, is_mine(p), version, uris))
+        snap.collections.append(Collection(cid, "playlist", name, is_mine(p), version, uris, _image(p)))
 
     report("Reading saved albums")
     for entry in _pages(sp, sp.current_user_saved_albums(limit=50)):
@@ -168,7 +176,7 @@ def fetch_snapshot(sp, known_playlists: dict[str, str], known_albums: set[str],
         else:
             report(f"Reading album {name}")
             uris = keep(_album_tracks(sp, album))
-        snap.collections.append(Collection(cid, "album", name, True, None, uris))
+        snap.collections.append(Collection(cid, "album", name, True, None, uris, _image(album)))
     return snap
 
 

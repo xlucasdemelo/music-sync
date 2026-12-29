@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>music-sync</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#library">music-sync</a>
+  <nav aria-label="Main">
+    <a href="#library" data-page="library">Library</a>
+    <a href="#missing" data-page="missing">Missing <span class="count" id="n-missing"></span></a>
+    <a href="#removed" data-page="removed">Not on Spotify <span class="count" id="n-removed"></span></a>
+    <a href="#settings" data-page="settings">Settings</a>
+  </nav>
+</header>
+
+<main>
+  <div id="offline" class="notice bad" role="alert" hidden>music-sync isn't running. Start it again with <code>music-sync web</code>; this page reconnects by itself.</div>
+  <div id="trouble" class="notice bad" hidden></div>
+
+  <section id="page-library" hidden>
+    <div id="setup" class="panel" hidden></div>
+    <div id="overview" hidden>
+      <div class="headline">
+        <h1><span id="have"></span> <small id="of"></small></h1>
+        <div class="actions">
+          <button id="check" type="button">Check Spotify</button>
+          <button id="download" class="primary" type="button">Download</button>
+        </div>
+      </div>
+      <div id="shelf" class="shelf" aria-hidden="true"></div>
+      <p class="legend">
+        <span><i class="k have"></i>in your library</span><span><i class="k new"></i>ready to download</span><span><i class="k missing"></i>not found</span>
+        <span class="right" id="checked"></span>
+      </p>
+    </div>
+
+    <section id="activity" class="panel" aria-label="Current activity" hidden>
+      <div class="activity-head">
+        <div><h2 id="act-title"></h2><p id="act-message" role="status"></p></div>
+        <button id="stop" type="button">Stop</button>
+      </div>
+      <progress id="act-bar" max="1" value="0" aria-label="Songs handled"></progress>
+      <ul id="act-current" class="songs"></ul>
+      <details id="act-more"><summary>Finished songs and messages</summary>
+        <ul id="act-notices" class="messages"></ul>
+        <ul id="act-finished" class="songs"></ul>
+      </details>
+    </section>
+
+    <section id="list" hidden>
+      <div class="filters">
+        <input id="search" type="search" placeholder="Find a playlist or album" aria-label="Find a playlist or album">
+        <div class="switch" role="group" aria-label="Show">
+          <button type="button" data-kind="all" aria-pressed="true">All</button>
+          <button type="button" data-kind="playlist" aria-pressed="false">Playlists</button>
+          <button type="button" data-kind="album" aria-pressed="false">Albums</button>
+          <button type="button" data-kind="new" aria-pressed="false">With new songs</button>
+        </div>
+      </div>
+      <p class="hint">Ticked items are downloaded. Unticking one keeps the songs you already have.</p>
+      <ul id="collections" class="collections"></ul>
+    </section>
+  </section>
+
+  <section id="page-missing" hidden>
+    <div class="headline"><h1>Missing songs</h1>
+      <div class="actions"><a class="button" href="/api/missing.csv" download>Save as CSV</a><button id="retry-all" class="primary" type="button">Try all again</button></div></div>
+    <p class="lead">Nobody was sharing these when they were last tried. People come and go on Soulseek, so trying again after a few days often helps.</p>
+    <input id="missing-search" type="search" placeholder="Find a song" aria-label="Find a missing song">
+    <ul id="missing-list" class="songs"></ul>
+  </section>
+
+  <section id="page-removed" hidden>
+    <div class="headline"><h1>Not on Spotify</h1></div>
+    <p class="lead">You have these files, but they're no longer in your liked songs, playlists or saved albums. music-sync never deletes them.</p>
+    <ul id="removed-list" class="songs"></ul>
+  </section>
+
+  <section id="page-settings" hidden>
+    <div class="headline"><h1>Settings</h1></div>
+    <form id="form-folder" class="panel setting">
+      <h2>Music folder</h2>
+      <p>Where your songs and playlist files go. If it already has a soulseek-dl library, that's imported.</p>
+      <label>Folder <input name="library_dir" required placeholder="/home/you/Music" autocomplete="off" spellcheck="false"></label>
+      <div class="row"><button type="submit">Use this folder</button><p class="result" role="status"></p></div>
+    </form>
+    <form id="form-spotify" class="panel setting">
+      <h2>Spotify</h2>
+      <ol>
+        <li>Open the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify dashboard</a> and create an app with <b>Web API</b>. Your account needs Premium.</li>
+        <li>Under Redirect URIs add <code id="redirect"></code> <button type="button" class="small" id="copy">Copy</button></li>
+        <li>Paste the app's Client ID here, save it, then sign in.</li>
+      </ol>
+      <label>Client ID <input name="spotify_client_id" required autocomplete="off" spellcheck="false"></label>
+      <div class="row"><button type="submit">Save</button><a class="button" id="signin" href="/login">Sign in to Spotify</a><p class="result" role="status"></p></div>
+    </form>
+    <form id="form-soulseek" class="panel setting">
+      <h2>Soulseek</h2>
+      <p>No account yet? Choose any free username and a password; it's created the first time you log in. Only download music you have the right to.</p>
+      <label>Username <input name="soulseek_username" required autocomplete="off" spellcheck="false"></label>
+      <label>Password <input name="soulseek_password" type="password" autocomplete="new-password"></label>
+      <label>Lowest MP3 quality <select name="soulseek_min_bitrate"></select></label>
+      <div class="row"><button type="submit">Save</button><button type="button" id="test-soulseek">Test login</button><p class="result" role="status"></p></div>
+    </form>
+  </section>
+</main>
+<noscript>This page needs JavaScript.</noscript>
+</body>
+</html>

@@ -35,6 +35,7 @@ class Collection:
     owned: bool                   # True for liked songs and albums
     snapshot_id: str | None       # Spotify's version id, playlists only
     uris: tuple[str, ...] | None  # None = keep the songs already stored
+    image: str | None = None      # address of the cover picture
 
 
 @dataclass

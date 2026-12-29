@@ -34,6 +34,18 @@ def _drive_errors():
         raise
 
 
+def choose_folder(db: Database, folder: Path) -> Library:
+    """Make `folder` the music library from now on."""
+    folder = Path(folder).expanduser().resolve()
+    library, known = Library(folder, db), db.all_paths()
+    if known and folder.is_dir() and not any((folder / rel).is_file() for rel in known):
+        raise LibraryUnavailable(f"{folder} has none of your {len(known)} downloaded files. Move your music there "
+                                 "first; otherwise all of it would be downloaded again.")
+    library.set_up()
+    db.set_setting("library_dir", str(folder))
+    return library
+
+
 class Library:
     def __init__(self, root: Path, db: Database):
         self.root = Path(root)

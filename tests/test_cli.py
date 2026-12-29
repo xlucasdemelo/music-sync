@@ -148,3 +148,19 @@ def test_password_never_in_output_or_log(app):
 def test_data_dir_is_private(app):
     setup(app)
     assert stat.S_IMODE(app.data.stat().st_mode) == 0o700
+
+
+def test_first_check_does_not_list_every_playlist(app):
+    setup(app)
+    app.spotify = FakeSpotify(playlists=[(f"p{i}", f"Mix{i}", "me", "v", []) for i in range(30)])
+    out = app("check")[1]
+    assert "New: Liked Songs, Mix0" in out and "and 21 more" in out and "Mix29" not in out.split("New:")[1]
+
+
+def test_check_updates_playlist_files(app):
+    setup(app)
+    app("check")
+    app("download")
+    app.spotify.playlists[0] = ("p", "Mix", "me", "v2", [])
+    app("check")
+    assert "# 0 of 0 songs" in (app.library / "Playlists" / "Mix.m3u8").read_text()

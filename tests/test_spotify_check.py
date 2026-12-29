@@ -177,3 +177,11 @@ def test_apply_snapshot_refuses_another_account(db):
     with pytest.raises(AccountMismatch):
         db.apply_snapshot(snap(profile="other", liked=[]))
     assert [t.uri for t, _ in db.collection_songs("liked")] == ["a"]
+
+
+def test_cover_pictures_are_stored(db):
+    from music_sync.spotify import _image
+    pics = [{"url": "big", "width": 640}, {"url": "mid", "width": 300}, {"url": "tiny", "width": 64}]
+    assert _image({"images": pics}) == "mid"
+    assert _image({"images": [{"url": "x", "width": None}]}) == "x"
+    assert _image({"images": None}) is None

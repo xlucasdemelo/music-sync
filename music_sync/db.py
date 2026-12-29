@@ -21,7 +21,8 @@ CREATE TABLE songs (
 CREATE INDEX songs_isrc ON songs(isrc);
 CREATE TABLE collections (
     id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, owned INTEGER NOT NULL,
-    selected INTEGER NOT NULL DEFAULT 1, snapshot_id TEXT, position INTEGER NOT NULL);
+    selected INTEGER NOT NULL DEFAULT 1, snapshot_id TEXT, position INTEGER NOT NULL,
+    image TEXT);
 CREATE TABLE collection_songs (
     collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
     position INTEGER NOT NULL, uri TEXT NOT NULL REFERENCES songs(uri),
@@ -63,6 +64,7 @@ class CollectionStatus:
     have: int
     new: int      # no file, and not yet tried by every enabled downloader
     missing: int  # no file, every enabled downloader tried
+    image: str | None = None
 
 
 @dataclass(frozen=True)
@@ -148,11 +150,11 @@ class Database:
             ids = {c.id for c in snap.collections}
             for pos, c in enumerate(snap.collections):
                 self.con.execute(
-                    "INSERT INTO collections (id, kind, name, owned, snapshot_id, position) "
-                    "VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, "
+                    "INSERT INTO collections (id, kind, name, owned, snapshot_id, position, image) "
+                    "VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, "
                     "name=excluded.name, owned=excluded.owned, snapshot_id=excluded.snapshot_id, "
-                    "position=excluded.position",
-                    (c.id, c.kind, c.name, c.owned, c.snapshot_id, pos))
+                    "position=excluded.position, image=excluded.image",
+                    (c.id, c.kind, c.name, c.owned, c.snapshot_id, pos, c.image))
                 if c.uris is not None:
                     self.con.execute("DELETE FROM collection_songs WHERE collection_id = ?", (c.id,))
                     self.con.executemany("INSERT INTO collection_songs VALUES (?,?,?)",
@@ -184,7 +186,7 @@ class Database:
     def collections(self) -> list[CollectionStatus]:
         """In download order. Counts include unticked collections, to show what ticking them adds."""
         enabled = set(self.downloader_ids())
-        tried = self._attempts()
+        tried = self.tried()
         songs: dict[str, dict[str, bool]] = {}
         for r in self.con.execute("SELECT cs.collection_id AS cid, cs.uri, f.file_id FROM collection_songs cs "
                                   "LEFT JOIN song_files f ON f.uri = cs.uri"):
@@ -196,7 +198,8 @@ class Database:
             missing = sum(1 for u in without if enabled <= tried.get(u, {}).keys())
             out.append(CollectionStatus(
                 id=c["id"], kind=c["kind"], name=c["name"], selected=bool(c["selected"]), total=len(mine),
-                have=len(mine) - len(without), new=len(without) - missing, missing=missing))
+                have=len(mine) - len(without), new=len(without) - missing, missing=missing,
+                image=c["image"]))
         return out
 
     def collection_songs(self, collection_id: str) -> list[tuple[Track, str | None]]:
@@ -207,7 +210,7 @@ class Database:
 
     # ---- what to download ------------------------------------------------
 
-    def _attempts(self) -> dict[str, dict[str, str]]:
+    def tried(self) -> dict[str, dict[str, str]]:
         out: dict[str, dict[str, str]] = {}
         for r in self.con.execute("SELECT uri, downloader, status FROM attempts"):
             out.setdefault(r["uri"], {})[r["downloader"]] = r["status"]
@@ -223,12 +226,12 @@ class Database:
         return list({r["uri"]: _track(r) for r in rows}.values())
 
     def needed(self, downloader_ids: Sequence[str], retry: bool = False) -> list[Track]:
-        tried = self._attempts()
+        tried = self.tried()
         return [t for t in self._wanted()
                 if retry or not set(downloader_ids) <= tried.get(t.uri, {}).keys()]
 
     def missing(self, downloader_ids: Sequence[str]) -> list[MissingSong]:
-        tried = self._attempts()
+        tried = self.tried()
         return [MissingSong(t, tried.get(t.uri, {})) for t in self._wanted()
                 if set(downloader_ids) <= tried.get(t.uri, {}).keys()]
 
@@ -306,6 +309,20 @@ class Database:
                 elif e.get("status") in ("failed", "not_found"):
                     self.con.execute("INSERT OR IGNORE INTO attempts VALUES (?, 'soulseek', ?, ?, ?)",
                                      (uri, e["status"], e.get("attempts") or 1, e.get("last_try") or _now()))
+
+    def coverage(self) -> tuple[int, int]:
+        """(songs you have, songs in all) of everything in your Spotify library."""
+        return tuple(self.con.execute(
+            "SELECT COUNT(sf.uri), COUNT(*) FROM (SELECT DISTINCT uri FROM collection_songs) s "
+            "LEFT JOIN song_files sf ON sf.uri = s.uri").fetchone())
+
+    def not_on_spotify(self) -> list[tuple[Track, str]]:
+        """Songs with a file that are in no liked songs, playlist or album any more. A file
+        shared with a song that still is on Spotify doesn't count."""
+        return [(_track(r), r["path"]) for r in self.con.execute(
+            "SELECT s.*, f.path FROM song_files sf JOIN songs s ON s.uri = sf.uri JOIN files f ON f.id = sf.file_id "
+            "WHERE NOT EXISTS (SELECT 1 FROM song_files o JOIN collection_songs cs ON cs.uri = o.uri "
+            "WHERE o.file_id = sf.file_id) GROUP BY f.id ORDER BY s.album_artist, s.album, s.track_number")]
 
     # ---- jobs and totals -------------------------------------------------
 

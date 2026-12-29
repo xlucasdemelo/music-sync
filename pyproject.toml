@@ -9,13 +9,17 @@ description = "Keep a local music library in step with your Spotify library"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
-dependencies = ["aioslsk>=1.7", "mutagen>=1.47", "spotipy>=2.24"]
+dependencies = ["aioslsk>=1.7", "mutagen>=1.47", "spotipy>=2.24",
+                "fastapi>=0.110", "uvicorn>=0.27"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27"]
 
 [project.scripts]
 music-sync = "music_sync.cli:main"
+
+[tool.setuptools.package-data]
+"music_sync.web" = ["static/*"]
 
 [tool.setuptools.packages.find]
 include = ["music_sync*"]
@@ -24,3 +28,4 @@ include = ["music_sync*"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+filterwarnings = ["ignore:Using `httpx` with"]
