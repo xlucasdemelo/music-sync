@@ -180,7 +180,8 @@ class Runner:
         ids = self.db.downloader_ids()
         songs = [t for t in self.db.needed(ids, retry) if only is None or t.uri in only]
         self.total = len(songs)
-        self.titles = {t.uri: song(t) for t in songs}
+        sources = self.db.sources()
+        self.titles = {t.uri: song(t, **{"from": sources.get(t.uri, [])}) for t in songs}
         r = await run_job(self.db, self.library(), enabled(self.db), self.on_event, retry=retry, only=only)
         parts = [f"{r.downloaded} downloaded"]
         if r.linked:
@@ -340,7 +341,8 @@ def create_app(db: Database, data: Path) -> FastAPI:
 
     @app.get("/api/missing")
     async def missing():
-        return [song(m.track, attempts=m.attempts) for m in db.missing(db.downloader_ids())]
+        sources = db.sources()
+        return [song(m.track, attempts=m.attempts, **{"from": sources.get(m.track.uri, [])}) for m in db.missing(db.downloader_ids())]
 
     @app.get("/api/missing.csv")
     async def missing_csv():

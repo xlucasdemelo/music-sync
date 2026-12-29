@@ -84,8 +84,9 @@ summary { cursor: pointer; color: var(--soft); }
 .songs li:last-child { border-bottom: 0; }
 .songs b { font-weight: 500; }
 .songs .who { color: var(--soft); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; grid-column: 1; }
+.songs .from { grid-column: 1; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .songs .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.songs .status { grid-column: 2; grid-row: 1 / span 2; color: var(--soft); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.songs .status { grid-column: 2; grid-row: 1 / span 3; color: var(--soft); font-size: .9rem; font-variant-numeric: tabular-nums; }
 .songs .status.new { color: var(--action); }
 
 .filters { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 36px; }

@@ -225,3 +225,13 @@ async def test_event_stream_sends_changes(tmp_path):
     assert json.loads((await anext(stream)).removeprefix("data: "))["running"] is False
     runner.say("hello")
     assert json.loads((await asyncio.wait_for(anext(stream), 2)).removeprefix("data: "))["notices"][-1]["text"] == "hello"
+
+
+def test_songs_say_which_playlist_or_album_they_come_from(web):
+    ready(web)
+    web.downloader.plan = {"spotify:track:c": "not_found"}
+    web.post("/api/download", json={})
+    finished = {s["title"]: s["from"] for s in idle(web)["finished"]}
+    assert finished["Song a"] == [{"name": "Liked Songs", "kind": "liked", "owned": True}]
+    mix = [{"name": "Mix", "kind": "playlist", "owned": True}]
+    assert finished["Song c"] == mix and web.get("/api/missing").json()[0]["from"] == mix

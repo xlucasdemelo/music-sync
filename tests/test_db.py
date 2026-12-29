@@ -158,3 +158,11 @@ def test_not_on_spotify(db):
     assert db.not_on_spotify() == []
     db.apply_snapshot(snap(liked=["b", "d"]))  # d shares c's file, so that file is still wanted
     assert [(t.uri, p) for t, p in db.not_on_spotify()] == [("a", "a.mp3")]
+
+
+def test_sources_name_the_ticked_collections_a_song_is_in(db):
+    db.apply_snapshot(snap(liked=["a"], **{"playlist:p": ["a", "b", "a"], "album:x": ["b"]}))
+    db.set_selected("album:x", False)
+    names = {u: [s["name"] for s in found] for u, found in db.sources().items()}
+    assert names == {"a": ["liked", "playlist:p"], "b": ["playlist:p"]}
+    assert db.sources()["b"] == [{"name": "playlist:p", "kind": "playlist", "owned": True}]

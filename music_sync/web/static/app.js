@@ -217,10 +217,21 @@ async function fill(c, list) {
   }
 }
 
+/** "From Liked Songs and playlist “Mix”": why this song is being downloaded. */
+function whereFrom(sources) {
+  if (!sources?.length) return null;
+  const names = sources.map((c) => c.kind === "liked" ? "Liked Songs"
+    : c.kind === "album" ? `saved album “${c.name}”`
+    : `${c.owned ? "your playlist" : "followed playlist"} “${c.name}”`);
+  const text = names.length <= 2 ? names.join(" and ") : `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+  return h("span", { class: "from", title: names.join("\n") }, `From ${text}`);
+}
+
 function songRow(s, status, tone, ...extra) {
   return h("li", null,
     h("b", { class: "title" }, s.title),
     h("span", { class: "who" }, [s.artist, s.album].filter(Boolean).join(", ")),
+    whereFrom(s.from),
     h("span", { class: `status ${tone || ""}` }, status, ...extra));
 }
 
@@ -231,7 +242,7 @@ const MAX_ROWS = 300;
 
 function drawMissing() {
   const words = $("missing-search").value.trim().toLowerCase();
-  const shown = missing.filter((s) => `${s.title} ${s.artist} ${s.album}`.toLowerCase().includes(words));
+  const shown = missing.filter((s) => `${s.title} ${s.artist} ${s.album} ${(s.from || []).map((c) => c.name).join(" ")}`.toLowerCase().includes(words));
   $("missing-list").replaceChildren(...shown.slice(0, MAX_ROWS).map((s) => songRow(s,
     Object.entries(s.attempts).map(([d, r]) => `${d[0].toUpperCase()}${d.slice(1)}: ${RESULT[r]}`).join(", ") + " ", "",
     h("button", {

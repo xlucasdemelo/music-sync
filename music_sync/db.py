@@ -239,6 +239,15 @@ class Database:
         return {r["uri"] for r in self.con.execute(
             "SELECT uri FROM attempts WHERE downloader = ?", (downloader,))}
 
+    def sources(self) -> dict[str, list[dict]]:
+        """Why each song is wanted: the ticked liked songs, playlists and albums it's in."""
+        out: dict[str, list[dict]] = {}
+        for r in self.con.execute(
+                "SELECT DISTINCT cs.uri, c.name, c.kind, c.owned, c.position FROM collection_songs cs "
+                "JOIN collections c ON c.id = cs.collection_id WHERE c.selected = 1 ORDER BY c.position"):
+            out.setdefault(r["uri"], []).append({"name": r["name"], "kind": r["kind"], "owned": bool(r["owned"])})
+        return out
+
     # ---- files -----------------------------------------------------------
 
     def path_of(self, uri: str) -> str | None:
