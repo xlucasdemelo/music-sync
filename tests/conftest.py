@@ -61,3 +61,36 @@ def mp3_copy(mp3_cache, tmp_path):
         shutil.copy(mp3_cache[seconds], dest)
         return dest
     return _copy
+
+
+# ---- database helpers --------------------------------------------------------
+
+from music_sync.db import Database
+from music_sync.models import Collection, Snapshot, Track
+
+
+def T(uri, title=None, isrc=None, dur=10_000, artist="Artist", album="Album"):
+    return Track(uri=uri, isrc=isrc, title=title or f"Song {uri}", artists=(artist,), album=album,
+                 album_artist=artist, track_number=1, disc_number=1, release_date="2000",
+                 duration_ms=dur)
+
+
+def snap(songs=None, profile="me", **collections) -> Snapshot:
+    """snap(liked=["a"], **{"playlist:p": ["b"]}). `songs`: Tracks that need special details."""
+    known = {t.uri: t for t in songs or []}
+    cols, tracks = [], {}
+    for cid, uris in collections.items():
+        cols.append(Collection(id=cid, kind=cid.split(":")[0], name=cid, owned=True,
+                               snapshot_id=None, uris=None if uris is None else tuple(uris)))
+        for u in uris or ():
+            tracks[u] = known.get(u) or T(u)
+    return Snapshot(profile, cols, tracks, [])
+
+
+def uris(tracks) -> list[str]:
+    return [t.uri for t in tracks]
+
+
+@pytest.fixture
+def db(tmp_path):
+    return Database(tmp_path / "data.db")
