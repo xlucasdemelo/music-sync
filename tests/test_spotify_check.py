@@ -27,6 +27,8 @@ class FakeSpotify:
                 "next": (key, start + size, size) if more else None}
 
     def next(self, page):
+        if page["next"] == "artists":
+            return self.rest
         self.requests.append("next")
         return self._page(*page["next"]) if page["next"] else None
 
@@ -55,6 +57,15 @@ class FakeSpotify:
             out.append({"album": {"id": i, "name": name, "release_date": "1999", "artists": [{"name": "AA"}],
                                   "tracks": self._paged(f"album {i}", simple, 50)}})
         return self._paged("albums", out, limit)
+
+    followed = ()
+
+    def current_user_followed_artists(self, limit):
+        if isinstance(self.followed, int):
+            raise SpotifyException(self.followed, -1, "nope")
+        names = [{"name": n} for n in self.followed]
+        self.rest = {"artists": {"items": names[1:], "next": None}}
+        return {"artists": {"items": names[:1], "next": "artists" if names[1:] else None}}
 
     def tracks(self, ids):
         self.requests.append(f"lookup {len(ids)}")
@@ -185,3 +196,26 @@ def test_cover_pictures_are_stored(db):
     assert _image({"images": pics}) == "mid"
     assert _image({"images": [{"url": "x", "width": None}]}) == "x"
     assert _image({"images": None}) is None
+
+
+def test_followed_artists_are_stored_and_kept_if_unreadable(db):
+    sp = FakeSpotify()
+    sp.followed = ["A", "B"]
+    run(sp, db)
+    assert db.followed() == ["A", "B"]
+    sp.followed = 403
+    run(sp, db)
+    assert db.followed() == ["A", "B"]
+
+
+def test_full_check_reads_unchanged_playlists_and_albums_once(db):
+    song_with_cover = sp_track("a")
+    sp = FakeSpotify(playlists=[("p", "P", "me", "v1", [song_with_cover])], albums=[("x", "Alb", S("b"))])
+    run(sp, db)
+    song_with_cover["album"]["images"] = [{"url": "small", "width": 64}, {"url": "large", "width": 640}]
+    db.set_setting("full_check", "1")
+    run(sp, db)
+    assert db.collection_songs("playlist:p")[0][0].cover == "large"
+    sp.requests.clear()
+    run(sp, db)
+    assert sp.requests == ["liked"]

@@ -14,6 +14,7 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
+from music_sync import navidrome
 from music_sync.db import AccountMismatch, Database
 from music_sync.downloaders import enabled
 from music_sync.downloaders.base import DownloaderError, Event
@@ -172,6 +173,10 @@ def cmd_download(db: Database, args) -> None:
         raise UserError(r.message)
 
 
+def cmd_navidrome(db: Database, args) -> None:
+    print(navidrome.update(db, _library(db), lambda message: message and print(message, flush=True), again=True))
+
+
 def cmd_missing(db: Database, args) -> None:
     songs = db.missing(db.downloader_ids())
     if args.csv:
@@ -224,6 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
     add("list", cmd_list, "Show playlists and albums.", lock=False)
     for name, help in (("select", "Download these playlists or albums."), ("unselect", "Don't download these.")):
         add(name, cmd_select, help).add_argument("ids", nargs="+", metavar="ID", help="see `music-sync list`")
+    add("navidrome", cmd_navidrome, "Update Navidrome's favourites and covers. Set it up in the web page first.")
     s = add("download", cmd_download, "Download what's needed. Ctrl+C stops it cleanly.")
     s.add_argument("--limit", type=int, metavar="N", help="at most N songs")
     s.add_argument("--retry", action="store_true", help="also try missing songs again")
@@ -249,7 +255,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             args.run(Database(folder / "music-sync.db"), args)
         return 0
-    except (UserError, SpotifyError, DownloaderError, LibraryUnavailable, AccountMismatch) as e:
+    except (UserError, SpotifyError, DownloaderError, LibraryUnavailable, AccountMismatch,
+            navidrome.NavidromeError) as e:
         log.info("%s: %s", args.command, e)
         print(e, file=sys.stderr)
         return 1

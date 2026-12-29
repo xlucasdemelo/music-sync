@@ -17,6 +17,7 @@ class Track:
     disc_number: int | None
     release_date: str | None
     duration_ms: int | None
+    cover: str | None = None  # address of the album cover
 
     @property
     def first_artist(self) -> str:
@@ -45,6 +46,7 @@ class Snapshot:
     collections: list[Collection]  # in download order
     songs: dict[str, Track]
     warnings: list[str] = field(default_factory=list)
+    followed: list[str] | None = None  # artist names; None = keep what's stored
 
 
 def _names(objs) -> tuple[str, ...]:
@@ -58,6 +60,7 @@ def track_from_api(obj: dict | None, album: dict | None = None) -> Track | None:
     alb = album if album is not None else (obj.get("album") or {})
     artists = _names(obj.get("artists"))
     album_artists = _names(alb.get("artists"))
+    images = [i for i in alb.get("images") or [] if i and i.get("url")]
     return Track(
         uri=obj["uri"],
         isrc=(obj.get("external_ids") or {}).get("isrc") or None,
@@ -69,4 +72,5 @@ def track_from_api(obj: dict | None, album: dict | None = None) -> Track | None:
         disc_number=obj.get("disc_number"),
         release_date=alb.get("release_date"),
         duration_ms=obj.get("duration_ms"),
+        cover=max(images, key=lambda i: i.get("width") or 0)["url"] if images else None,
     )

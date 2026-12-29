@@ -50,6 +50,13 @@ music-sync status
 - Settings, logins and the log are in `~/.local/share/music-sync` (or
   `$MUSIC_SYNC_DATA`), readable only by you.
 
+## Navidrome
+
+Optional. Under Settings in the web page, enter Navidrome's address and login. After each
+download (or with `music-sync navidrome`), liked songs, saved albums and followed artists
+become favourites and missing covers are added. It never removes anything. This replaces
+soulseek-dl's `spotify_view.py`.
+
 ## Coming from soulseek-dl
 
 Run `setup` with your existing folder, then `music-sync import`, then `check`.

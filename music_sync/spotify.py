@@ -177,13 +177,27 @@ def fetch_snapshot(sp, known_playlists: dict[str, str], known_albums: set[str],
             report(f"Reading album {name}")
             uris = keep(_album_tracks(sp, album))
         snap.collections.append(Collection(cid, "album", name, True, None, uris, _image(album)))
+
+    report("Reading followed artists")
+    try:
+        page, names = sp.current_user_followed_artists(limit=50)["artists"], []
+        while page:
+            names += [a["name"] for a in page.get("items") or [] if a and a.get("name")]
+            page = sp.next(page)["artists"] if page.get("next") else None
+        snap.followed = names
+    except SpotifyException as e:
+        if e.http_status not in (403, 404):
+            raise
+        log.info("Followed artists can't be read (%s)", e.http_status)
     return snap
 
 
 def check(sp, db: Database, report: Callable[[str], None]) -> CheckResult:
     """Bring the database up to date with Spotify. Saves everything or nothing."""
     try:
-        snap = fetch_snapshot(sp, db.snapshot_ids(), db.album_ids(), report)
+        everything = db.get_setting("full_check") == "1"
+        snap = fetch_snapshot(sp, {} if everything else db.snapshot_ids(),
+                              set() if everything else db.album_ids(), report)
     except SpotifyException as e:
         raise SpotifyError(explain_error(e)) from e
     except SpotifyOauthError as e:

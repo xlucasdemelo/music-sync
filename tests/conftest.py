@@ -69,8 +69,8 @@ from music_sync.db import Database
 from music_sync.models import Collection, Snapshot, Track
 
 
-def T(uri, title=None, isrc=None, dur=10_000, artist="Artist", album="Album"):
-    return Track(uri=uri, isrc=isrc, title=title or f"Song {uri}", artists=(artist,), album=album,
+def T(uri, title=None, isrc=None, dur=10_000, artist="Artist", album="Album", cover=None):
+    return Track(cover=cover, uri=uri, isrc=isrc, title=title or f"Song {uri}", artists=(artist,), album=album,
                  album_artist=artist, track_number=1, disc_number=1, release_date="2000",
                  duration_ms=dur)
 

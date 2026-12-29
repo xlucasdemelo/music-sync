@@ -12,12 +12,12 @@ from pathlib import Path
 
 from music_sync.models import Snapshot, Track
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 SCHEMA = """
 CREATE TABLE songs (
     uri TEXT PRIMARY KEY, isrc TEXT, title TEXT NOT NULL, artists TEXT NOT NULL, album TEXT NOT NULL,
     album_artist TEXT NOT NULL, track_number INTEGER, disc_number INTEGER, release_date TEXT,
-    duration_ms INTEGER);
+    duration_ms INTEGER, cover TEXT);
 CREATE INDEX songs_isrc ON songs(isrc);
 CREATE TABLE collections (
     id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, owned INTEGER NOT NULL,
@@ -28,7 +28,8 @@ CREATE TABLE collection_songs (
     position INTEGER NOT NULL, uri TEXT NOT NULL REFERENCES songs(uri),
     PRIMARY KEY (collection_id, position));
 CREATE INDEX collection_songs_uri ON collection_songs(uri);
-CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, source TEXT NOT NULL);
+CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, source TEXT NOT NULL,
+    has_art INTEGER);
 CREATE TABLE song_files (
     uri TEXT PRIMARY KEY REFERENCES songs(uri),
     file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE);
@@ -42,7 +43,12 @@ CREATE TABLE jobs (
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 SONG_COLUMNS = ("uri, isrc, title, artists, album, album_artist, track_number, disc_number, "
-                "release_date, duration_ms")
+                "release_date, duration_ms, cover")
+UPGRADES = {
+    # covers are new, so the next check has to read unchanged playlists and albums too
+    1: """ALTER TABLE songs ADD COLUMN cover TEXT; ALTER TABLE files ADD COLUMN has_art INTEGER;
+          INSERT OR REPLACE INTO settings VALUES ('full_check', '1');""",
+}
 
 
 @dataclass(frozen=True)
@@ -86,12 +92,12 @@ def _track(row: sqlite3.Row) -> Track:
                  artists=tuple(json.loads(row["artists"])), album=row["album"],
                  album_artist=row["album_artist"], track_number=row["track_number"],
                  disc_number=row["disc_number"], release_date=row["release_date"],
-                 duration_ms=row["duration_ms"])
+                 duration_ms=row["duration_ms"], cover=row["cover"])
 
 
 def _song_values(t: Track) -> tuple:
     return (t.uri, t.isrc, t.title, json.dumps(t.artists, ensure_ascii=False), t.album, t.album_artist,
-            t.track_number, t.disc_number, t.release_date, t.duration_ms)
+            t.track_number, t.disc_number, t.release_date, t.duration_ms, t.cover)
 
 
 class Database:
@@ -106,7 +112,11 @@ class Database:
         version = self.con.execute("PRAGMA user_version").fetchone()[0]
         if version == 0:
             self.con.executescript(f"BEGIN; {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
-        elif version != SCHEMA_VERSION:
+            version = SCHEMA_VERSION
+        while version in UPGRADES and version < SCHEMA_VERSION:
+            self.con.executescript(f"BEGIN; {UPGRADES[version]} PRAGMA user_version = {version + 1}; COMMIT;")
+            version += 1
+        if version != SCHEMA_VERSION:
             raise RuntimeError(f"{path} was made by a different version of music-sync")
 
     # ---- settings --------------------------------------------------------
@@ -141,11 +151,12 @@ class Database:
             songs_before = self._songs_in_collections()
             old = {r["id"]: r["name"] for r in self.con.execute("SELECT id, name FROM collections")}
             self.con.executemany(
-                f"INSERT INTO songs ({SONG_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?) "
+                f"INSERT INTO songs ({SONG_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?,?) "
                 "ON CONFLICT(uri) DO UPDATE SET isrc=excluded.isrc, title=excluded.title, "
                 "artists=excluded.artists, album=excluded.album, album_artist=excluded.album_artist, "
                 "track_number=excluded.track_number, disc_number=excluded.disc_number, "
-                "release_date=excluded.release_date, duration_ms=excluded.duration_ms",
+                "release_date=excluded.release_date, duration_ms=excluded.duration_ms, "
+                "cover=COALESCE(excluded.cover, cover)",
                 [_song_values(t) for t in snap.songs.values()])
             ids = {c.id for c in snap.collections}
             for pos, c in enumerate(snap.collections):
@@ -163,11 +174,17 @@ class Database:
             self.con.executemany("DELETE FROM collections WHERE id = ?", [(cid,) for cid in gone])
             self._set("spotify_profile", snap.profile_id)
             self._set("last_check", _now())
+            self._set("full_check", "0")
+            if snap.followed is not None:
+                self._set("followed_artists", json.dumps(snap.followed, ensure_ascii=False))
             songs_after = self._songs_in_collections()
         return CheckResult(
             added_songs=len(songs_after - songs_before), removed_songs=len(songs_before - songs_after),
             new_collections=[c.name for c in snap.collections if c.id not in old],
             removed_collections=[old[cid] for cid in gone], warnings=list(snap.warnings))
+
+    def followed(self) -> list[str]:
+        return json.loads(self.get_setting("followed_artists") or "[]")
 
     def snapshot_ids(self) -> dict[str, str]:
         return {r["id"]: r["snapshot_id"] for r in self.con.execute(
@@ -280,6 +297,23 @@ class Database:
             self.con.execute("INSERT INTO song_files VALUES (?, ?)", (uri, file_id))
             return 1 + self._link()
 
+    def move_song(self, uri: str, rel: str, source: dict) -> None:
+        """Point one song at a new file of its own. The old file stays known."""
+        with self.con:
+            file_id = self.con.execute("INSERT INTO files (path, source) VALUES (?, ?)",
+                                       (rel, json.dumps(source, ensure_ascii=False))).lastrowid
+            self.con.execute("UPDATE song_files SET file_id = ? WHERE uri = ?", (file_id, uri))
+
+    def files_with_songs(self) -> list[tuple[Track, str, bool | None]]:
+        """(song, path, whether the file has a picture inside; None = not looked yet)"""
+        return [(_track(r), r["path"], None if r["has_art"] is None else bool(r["has_art"]))
+                for r in self.con.execute("SELECT s.*, f.path, f.has_art FROM song_files sf "
+                                          "JOIN songs s ON s.uri = sf.uri JOIN files f ON f.id = sf.file_id ORDER BY f.id")]
+
+    def set_has_art(self, found: dict[str, bool]) -> None:
+        with self.con:
+            self.con.executemany("UPDATE files SET has_art = ? WHERE path = ?", [(a, p) for p, a in found.items()])
+
     def link_known_recordings(self) -> int:
         with self.con:
             return self._link()
@@ -304,7 +338,7 @@ class Database:
             for uri, e in entries.items():
                 artist = e.get("artist") or ""
                 self.con.execute(
-                    f"INSERT OR IGNORE INTO songs ({SONG_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    f"INSERT OR IGNORE INTO songs ({SONG_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                     _song_values(Track(uri, e.get("isrc"), e.get("title") or "Unknown", (artist,),
                                        e.get("album") or "Unknown Album", artist, None, None, None, None)))
                 if self.path_of(uri):

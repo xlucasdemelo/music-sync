@@ -235,3 +235,45 @@ def test_songs_say_which_playlist_or_album_they_come_from(web):
     assert finished["Song a"] == [{"name": "Liked Songs", "kind": "liked", "owned": True}]
     mix = [{"name": "Mix", "kind": "playlist", "owned": True}]
     assert finished["Song c"] == mix and web.get("/api/missing").json()[0]["from"] == mix
+
+
+# ---- Navidrome ----------------------------------------------------------------
+
+ND = {"navidrome_url": "http://localhost:4533", "navidrome_username": "u", "navidrome_password": "ndpass"}
+
+
+def test_navidrome_runs_after_a_download_only_when_switched_on(web, monkeypatch):
+    calls = []
+    monkeypatch.setattr(srv.navidrome, "update", lambda db, lib, report, again=False: calls.append(again) or "Navidrome: 4 favourites added.")
+    ready(web)
+    web.post("/api/download", json={"uris": ["spotify:track:a"]})
+    assert "Navidrome" not in idle(web)["message"] and calls == []
+    assert web.post("/api/settings", json={**ND, "navidrome_enabled": True}).status_code == 200
+    web.post("/api/download", json={})
+    assert "4 favourites" in idle(web)["message"] and calls == [False]
+    assert web.post("/api/navidrome").status_code == 200
+    a = idle(web)
+    assert (a["kind"], a["state"], calls) == ("navidrome", "done", [False, True])
+
+
+def test_navidrome_problem_does_not_spoil_a_finished_download(web, monkeypatch):
+    def broken(*a, **k):
+        raise srv.navidrome.NavidromeError("Couldn't reach Navidrome.")
+    monkeypatch.setattr(srv.navidrome, "update", broken)
+    ready(web)
+    web.post("/api/settings", json={**ND, "navidrome_enabled": True})
+    web.post("/api/download", json={})
+    a = idle(web)
+    assert a["state"] == "done" and a["done"] == 3 and "reach Navidrome" in a["message"]
+    web.post("/api/navidrome")
+    assert idle(web)["state"] == "error"
+
+
+def test_navidrome_settings(web):
+    web.post("/api/settings", json={**ND, "navidrome_enabled": True})
+    r = web.get("/api/settings")
+    assert "ndpass" not in r.text and r.json()["navidrome_enabled"] is True
+    web.post("/api/settings", json={"navidrome_enabled": False})
+    s = web.get("/api/settings").json()
+    assert s["navidrome_enabled"] is False and s["navidrome_url"] == ND["navidrome_url"]
+    assert web.post("/api/settings", json={"navidrome_url": "ftp://x"}).status_code == 400

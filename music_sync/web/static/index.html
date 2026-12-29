@@ -110,6 +110,17 @@
       <label>Lowest MP3 quality <select name="soulseek_min_bitrate"></select></label>
       <div class="row"><button type="submit">Save</button><button type="button" id="test-soulseek">Test login</button><p class="result" role="status"></p></div>
     </form>
+    <form id="form-navidrome" class="panel setting">
+      <h2>Navidrome <small>(optional)</small></h2>
+      <p>Makes your Navidrome look like your Spotify: liked songs, saved albums and followed artists become favourites, and missing covers are added. It only adds things.</p>
+      <label>Address <input name="navidrome_url" required placeholder="http://localhost:4533" autocomplete="off" spellcheck="false"></label>
+      <label>Username <input name="navidrome_username" required autocomplete="off" spellcheck="false"></label>
+      <label>Password <input name="navidrome_password" type="password" autocomplete="new-password"></label>
+      <label class="tickline"><input type="checkbox" name="navidrome_enabled"> Update Navidrome after each download</label>
+      <label class="tickline"><input type="checkbox" name="navidrome_complete_albums"> <span>Keep saved albums whole<small>Copies songs that are stored under another album into the saved one. Uses some extra space.</small></span></label>
+      <div class="row"><button type="submit">Save</button><button type="button" id="test-navidrome">Test login</button><button type="button" id="update-navidrome">Update now</button><p class="result" role="status"></p></div>
+      <p class="hint">A favourite you remove in Navidrome stays removed, unless you press Update now.</p>
+    </form>
   </section>
 </main>
 <noscript>This page needs JavaScript.</noscript>

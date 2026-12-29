@@ -276,7 +276,10 @@ function drawActivity(a) {
   if (!a.kind) return;
   const isDownload = a.kind === "download";
   const handled = a.done + a.failed;
-  const titles = {
+  const isNavidrome = a.kind === "navidrome";
+  const titles = isNavidrome ? {
+    running: "Updating Navidrome", done: "Navidrome updated", stopped: "Stopped", error: "Navidrome wasn't updated",
+  } : {
     running: isDownload ? (a.paused ? "Waiting for Soulseek" : `Downloading ${nf.format(handled)} of ${nf.format(a.total)}`) : "Checking Spotify",
     done: isDownload ? "Download finished" : "Spotify checked",
     stopped: "Stopped", error: isDownload ? "The download stopped" : "The check didn't work",
@@ -334,6 +337,14 @@ async function loadSettings() {
   f.soulseek_password.placeholder = s.soulseek_password_set ? "Saved. Type here only to change it" : "";
   f.soulseek_min_bitrate.replaceChildren(...s.bitrates.map((b) => h("option", { value: b, selected: b === s.soulseek_min_bitrate }, `${b} kbps`)));
   $("test-soulseek").disabled = !s.soulseek_password_set;
+  const n = $("form-navidrome").elements;
+  n.navidrome_url.value = s.navidrome_url;
+  n.navidrome_username.value = s.navidrome_username;
+  n.navidrome_password.placeholder = s.navidrome_password_set ? "Saved. Type here only to change it" : "";
+  n.navidrome_enabled.checked = s.navidrome_enabled;
+  n.navidrome_complete_albums.checked = s.navidrome_complete_albums;
+  $("test-navidrome").disabled = !s.navidrome_password_set;
+  $("update-navidrome").disabled = !s.navidrome_password_set || state.activity.running || !state.library.ok;
 }
 
 async function report(form, work) {
@@ -350,19 +361,29 @@ async function report(form, work) {
   }
 }
 
-for (const id of ["form-folder", "form-spotify", "form-soulseek"]) {
+for (const id of ["form-folder", "form-spotify", "form-soulseek", "form-navidrome"]) {
   $(id).addEventListener("submit", (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target));
     if (body.soulseek_min_bitrate) body.soulseek_min_bitrate = Number(body.soulseek_min_bitrate);
+    for (const box of e.target.querySelectorAll("input[type=checkbox]")) body[box.name] = box.checked;
     report(e.target, async () => {
       const r = await api("/api/settings", body);
-      if (id === "form-soulseek") e.target.elements.soulseek_password.value = "";
+      for (const field of e.target.querySelectorAll("input[type=password]")) field.value = "";
       return r;
     });
   });
 }
 $("test-soulseek").addEventListener("click", () => report($("form-soulseek"), () => api("/api/test/soulseek", {})));
+$("test-navidrome").addEventListener("click", () => report($("form-navidrome"), () => api("/api/test/navidrome", {})));
+$("update-navidrome").addEventListener("click", async () => {
+  try {
+    await api("/api/navidrome", {});
+    location.hash = "library";
+  } catch (e) {
+    trouble(e.message);
+  }
+});
 $("copy").addEventListener("click", async () => {
   await navigator.clipboard.writeText($("redirect").textContent);
   $("copy").textContent = "Copied";

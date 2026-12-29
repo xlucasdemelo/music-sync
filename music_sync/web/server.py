@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from spotipy.oauth2 import SpotifyOauthError
 
+from music_sync import navidrome
 from music_sync.db import AccountMismatch, Database
 from music_sync.downloaders import REGISTRY, enabled
 from music_sync.downloaders.base import DownloaderError, Event
@@ -75,6 +76,10 @@ def song(t: Track, **extra) -> dict:
 # The running activity: a Spotify check or a download, one at a time
 # --------------------------------------------------------------------------- #
 
+class Stopped(Exception):
+    """The user pressed Stop during work that runs in a thread."""
+
+
 class Runner:
     def __init__(self, db: Database, data: Path):
         self.db, self.data = db, data
@@ -92,6 +97,7 @@ class Runner:
         self.notices: list[dict] = []
         self.paused = False
         self.stopping = False
+        self.in_thread = False                 # threads can't be cancelled; they notice `stopping`
         self.version += 1
 
     @property
@@ -120,8 +126,8 @@ class Runner:
             self.state, self.message = await work
         except asyncio.CancelledError:
             self.state, self.message = "stopped", "Stopped. Finished songs are kept."
-        except (SpotifyError, DownloaderError, LibraryUnavailable, AccountMismatch) as e:
-            self.state, self.message = "error", str(e)
+        except (SpotifyError, DownloaderError, LibraryUnavailable, AccountMismatch, navidrome.NavidromeError, Stopped) as e:
+            self.state, self.message = "stopped" if isinstance(e, Stopped) else "error", str(e)
         except Exception as e:
             log.exception("%s failed", self.kind)
             self.state, self.message = "error", f"Something went wrong: {e!r}. Details are in the log."
@@ -135,8 +141,8 @@ class Runner:
         if self.running and not self.stopping:
             self.stopping = True
             self.version += 1
-            if self.kind == "download":
-                self.task.cancel()  # a check notices `stopping` by itself: threads can't be cancelled
+            if not self.in_thread:
+                self.task.cancel()
 
     async def shut_down(self) -> None:
         task = self.task
@@ -152,22 +158,33 @@ class Runner:
             raise LibraryUnavailable("Choose a music folder under Settings first.")
         return Library(Path(folder), self.db)
 
-    async def check(self) -> tuple[str, str]:
+    async def _in_thread(self, work, stopped: str):
+        """Run work(db, say) in a thread, with its own database connection. say("") only
+        looks whether to stop."""
         loop = asyncio.get_running_loop()
-        first = self.db.get_setting("last_check") is None
 
-        def report(message: str) -> None:
+        def say(message: str) -> None:
             if self.stopping:
-                raise SpotifyError("Stopped. Nothing was changed.")
-            loop.call_soon_threadsafe(self.say, message)
+                raise Stopped(stopped)
+            if message:
+                loop.call_soon_threadsafe(self.say, message)
 
-        def work():
-            db = Database(self.data / "music-sync.db")  # its own connection: this runs in a thread
+        def run():
+            db = Database(self.data / "music-sync.db")
             try:
-                return check(signed_in_client(db, self.data), db, report)
+                return work(db, say)
             finally:
                 db.con.close()
-        r = await asyncio.to_thread(work)
+        self.in_thread = True
+        try:
+            return await asyncio.to_thread(run)
+        finally:
+            self.in_thread = False
+
+    async def check(self) -> tuple[str, str]:
+        first = self.db.get_setting("last_check") is None
+        r = await self._in_thread(lambda db, say: check(signed_in_client(db, self.data), db, say),
+                                  "Stopped. Nothing was changed.")
         if self.db.get_setting("library_dir"):
             update_playlists(self.db, self.library())
         for w in r.warnings:
@@ -187,7 +204,19 @@ class Runner:
         if r.linked:
             parts.append(f"{r.linked} already in your library")
         parts.append(f"{r.missing} not found")
-        return r.state, r.message or ", ".join(parts) + "."
+        message = r.message or ", ".join(parts) + "."
+        if r.state == "done" and self.db.get_setting("navidrome_enabled") == "1":
+            self.current.clear()
+            try:
+                message += " " + (await self.update_navidrome())[1]
+            except (navidrome.NavidromeError, LibraryUnavailable, Stopped) as e:
+                message += f" Navidrome wasn't updated: {e}"
+        return r.state, message
+
+    async def update_navidrome(self, again: bool = False) -> tuple[str, str]:
+        folder = self.library().root
+        return "done", await self._in_thread(
+            lambda db, say: navidrome.update(db, Library(folder, db), say, again=again), "Stopped.")
 
     def on_event(self, e: Event) -> None:
         if e.kind in ("notice", "paused"):
@@ -248,6 +277,11 @@ class SettingsIn(BaseModel):
     soulseek_username: str | None = None
     soulseek_password: str | None = None
     soulseek_min_bitrate: int | None = None
+    navidrome_url: str | None = None
+    navidrome_username: str | None = None
+    navidrome_password: str | None = None
+    navidrome_enabled: bool | None = None
+    navidrome_complete_albums: bool | None = None
 
 
 def create_app(db: Database, data: Path) -> FastAPI:
@@ -371,6 +405,11 @@ def create_app(db: Database, data: Path) -> FastAPI:
         runner.start("download", runner.download(body.retry, set(body.uris) if body.uris is not None else None))
         return {}
 
+    @app.post("/api/navidrome")
+    async def update_navidrome():
+        runner.start("navidrome", runner.update_navidrome(again=True))
+        return {}
+
     @app.post("/api/stop")
     async def stop():
         runner.stop()
@@ -384,7 +423,12 @@ def create_app(db: Database, data: Path) -> FastAPI:
                 "spotify_client_id": db.get_setting("spotify_client_id") or "", "redirect_uri": REDIRECT_URI,
                 "soulseek_username": db.get_setting("soulseek_username") or "",
                 "soulseek_password_set": bool(db.get_setting("soulseek_password")),
-                "soulseek_min_bitrate": int(db.get_setting("soulseek_min_bitrate") or 192), "bitrates": BITRATES}
+                "soulseek_min_bitrate": int(db.get_setting("soulseek_min_bitrate") or 192), "bitrates": BITRATES,
+                "navidrome_url": db.get_setting("navidrome_url") or "",
+                "navidrome_username": db.get_setting("navidrome_username") or "",
+                "navidrome_password_set": bool(db.get_setting("navidrome_password")),
+                "navidrome_enabled": db.get_setting("navidrome_enabled") == "1",
+                "navidrome_complete_albums": db.get_setting("navidrome_complete_albums") == "1"}
 
     @app.post("/api/settings")
     async def save_settings(body: SettingsIn):
@@ -394,6 +438,9 @@ def create_app(db: Database, data: Path) -> FastAPI:
             if body.soulseek_min_bitrate not in BITRATES:
                 raise Problem("Choose one of the listed qualities.")
             db.set_setting("soulseek_min_bitrate", str(body.soulseek_min_bitrate))
+        url = (body.navidrome_url or "").strip()
+        if url and not url.startswith(("http://", "https://")):
+            raise Problem("Navidrome's address must start with http:// or https://.")
         message = "Saved."
         if body.library_dir:
             fresh = not db.all_paths()
@@ -404,12 +451,25 @@ def create_app(db: Database, data: Path) -> FastAPI:
                     message = f"Imported {n['done']} songs from your existing library."
             except (LibraryUnavailable, ValueError) as e:
                 raise Problem(str(e)) from e
-        for key in ("spotify_client_id", "soulseek_username"):
+        for key in ("spotify_client_id", "soulseek_username", "navidrome_url", "navidrome_username"):
             if value := (getattr(body, key) or "").strip():
                 db.set_setting(key, value)
-        if body.soulseek_password:
-            db.set_setting("soulseek_password", body.soulseek_password)
+        for key in ("soulseek_password", "navidrome_password"):
+            if value := getattr(body, key):
+                db.set_setting(key, value)
+        for key in ("navidrome_enabled", "navidrome_complete_albums"):
+            if (value := getattr(body, key)) is not None:
+                db.set_setting(key, "1" if value else "0")
         return {"message": message}
+
+    @app.post("/api/test/navidrome")
+    async def test_navidrome():
+        try:
+            await asyncio.to_thread(navidrome.Navidrome, *(
+                db.get_setting(f"navidrome_{k}") or "" for k in ("url", "username", "password")))
+        except navidrome.NavidromeError as e:
+            raise Problem(str(e)) from e
+        return {"message": "It works."}
 
     @app.post("/api/test/{downloader}")
     async def test_downloader(downloader: str):
