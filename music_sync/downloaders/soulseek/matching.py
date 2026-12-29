@@ -35,12 +35,28 @@ def normalize(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
-def _score(c: Candidate, terms: list[str], min_bitrate: int, want_duration_s: int | None,
+def _words(text: str) -> list[str]:
+    text = re.sub(r"['’`´]", "", text)
+    return normalize(re.sub(r"[\u2010-\u2015]", "-", text)).split()  # all kinds of hyphens and dashes
+
+
+def title_in_file_name(title: str, path: str) -> bool:
+    """The song's own file name must hold the title. The folder isn't enough: every
+    song of a release called "Evil" has that word in its path."""
+    wanted, name = _words(title), _words(re.split(r"[\\/]", path)[-1].rsplit(".", 1)[0])
+    wanted = [w for w in wanted if w not in ("the", "a", "an")] or wanted  # often left out
+    if set(wanted) <= set(name):
+        return True
+    joined = "".join(wanted)  # "Don_t Look Back", "Good Bye" / "Goodbye"
+    return len(joined) >= 6 and joined in "".join(name)
+
+
+def _score(c: Candidate, terms: list[str], in_title: set[str], min_bitrate: int, want_duration_s: int | None,
            exempt: frozenset[str]) -> float | None:
     """Higher is better. None = unsuitable."""
     name = normalize(c.path)
-    # every word must appear somewhere in the path (folder names count: artist/album)
-    if not all(t in name for t in terms):
+    # the artist must appear somewhere in the path; folder names count
+    if not all(t in name for t in terms if t not in in_title):
         return None
     if c.ext != "mp3" or (c.bitrate or 0) < min_bitrate:
         return None
@@ -57,12 +73,15 @@ def _score(c: Candidate, terms: list[str], min_bitrate: int, want_duration_s: in
 
 
 def rank(cands: list[Candidate], query: str, min_bitrate: int, want_duration_s: int | None = None,
-         exempt: frozenset[str] = frozenset()) -> list[Candidate]:
+         exempt: frozenset[str] = frozenset(), title: str = "") -> list[Candidate]:
     """Suitable results, best first, the same file from the same user once."""
     terms = normalize(query).split()
+    in_title = set(normalize(title).split())  # checked against the file name instead
     ranked = []
     for c in cands:
-        score = _score(c, terms, min_bitrate, want_duration_s, exempt)
+        if not title_in_file_name(title, c.path):
+            continue
+        score = _score(c, terms, in_title, min_bitrate, want_duration_s, exempt)
         if score is not None:
             c.score = score
             ranked.append(c)

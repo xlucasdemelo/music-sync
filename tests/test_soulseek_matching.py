@@ -38,3 +38,24 @@ def test_rank_keeps_best_first_when_a_user_has_the_file_twice():
     results = [cand("A\\Band - Song.mp3", username="twice", queue=0), cand("Band - Song.mp3", username="other", queue=5),
                cand("B\\Band - Song.mp3", username="twice", queue=30)]
     assert [(c.username, c.queue) for c in rank(results, "band song", 0)] == [("twice", 0), ("other", 5)]
+
+
+def fits(path, title):
+    return bool(rank([cand(path)], f"Artist {title}", 0, title=title))
+
+
+def test_title_must_be_in_the_file_name_not_just_the_folder():
+    """Seen for real: "Evil" fetched another song from the EP called Evil."""
+    assert not rank([cand("music\\Yanamaste\\Yanamaste - Evil\\06 - Ohohoi.mp3")], "Yanamaste Evil", 0, title="Evil")
+    assert rank([cand("music\\Yanamaste\\Yanamaste - Evil\\01 - Evil.mp3")], "Yanamaste Evil", 0, title="Evil")
+
+
+def test_title_words_are_whole_words_however_they_are_punctuated():
+    assert not fits("Artist\\03 Devil.mp3", "Evil")
+    assert fits("Artist\\03 dont look back.mp3", "Don't Look Back")
+    assert fits("Artist\\03 Don_t Look Back.mp3", "Don’t Look Back")
+    assert fits("Artist\\Artist-Dont.mp3", "Don't")
+    assert fits("Artist\\13 Chauffeur.mp3", "The Chauffeur")
+    assert fits("Artist\\14 - A‐OK.mp3", "A-OK")  # another kind of hyphen
+    assert fits("Artist\\03 Canção.mp3", "Cancao")
+    assert fits("Artist\\03 anything.mp3", "愛")  # nothing left to compare: the length check decides

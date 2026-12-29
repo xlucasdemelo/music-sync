@@ -190,4 +190,6 @@ def check(sp, db: Database, report: Callable[[str], None]) -> CheckResult:
         raise SpotifyError("The Spotify login didn't work. Run `music-sync login` again.") from e
     except requests.RequestException as e:
         raise SpotifyError("Couldn't reach Spotify. Check your internet connection.") from e
-    return db.apply_snapshot(snap)
+    result = db.apply_snapshot(snap)
+    db.link_known_recordings()  # new entries for recordings you already have need no download
+    return result

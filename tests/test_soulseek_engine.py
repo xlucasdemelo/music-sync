@@ -136,6 +136,13 @@ async def test_wildcard_results_without_the_artist_are_rejected():
     assert sink.final() == {"u1": "not_found"} and ops.downloads == []
 
 
+async def test_another_song_from_a_release_with_the_same_name_is_not_taken():
+    ops = FakeOps({"Yanamaste Evil": [C("Yanamaste - Evil\\06 - Ohohoi.mp3", "wrong"),
+                                      C("Yanamaste - Evil\\01 - Evil.mp3", "right", queue=9)]})
+    sink = await run([T("u1", "Evil", "Yanamaste")], ops)
+    assert [c.username for c in ops.downloads] == ["right"] and sink.got["u1"]["user"] == "right"
+
+
 async def test_concurrency_cap():
     ops = FakeOps()
     sink = await run(songs(6), ops, workers=2)

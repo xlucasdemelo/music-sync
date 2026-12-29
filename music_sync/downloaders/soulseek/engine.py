@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Protocol
 
 from music_sync.downloaders.base import Accept, Event, Report
-from music_sync.downloaders.soulseek.matching import Candidate, normalize, queries_for, rank
+from music_sync.downloaders.soulseek.matching import Candidate, normalize, queries_for, rank, simplify_title
 from music_sync.library import LibraryUnavailable
 from music_sync.models import Track
 
@@ -119,7 +119,8 @@ class _Engine:
             await self.wait_connected()
             for query, match in queries_for(track):
                 results = await self.ops.search(query)
-                ranked = rank(results, match, self.cfg.min_bitrate, track.duration_s, exempt)
+                ranked = rank(results, match, self.cfg.min_bitrate, track.duration_s, exempt,
+                              title=simplify_title(track.title))
                 if ranked:
                     self.last_good_query = query
                     return ranked

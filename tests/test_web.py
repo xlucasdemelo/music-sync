@@ -85,6 +85,20 @@ def test_imported_library_before_the_first_check(web):
     assert s["library"]["ok"] is False and s["library"]["connectable"] is True
 
 
+def test_songs_you_already_have_are_not_offered_after_a_check(web):
+    """A new song that is the same recording as one in the library needs no download."""
+    web.spotify.liked = [sp_track("a", isrc="X", duration_ms=10_000)]
+    web.spotify.playlists = []
+    ready(web)
+    web.post("/api/download", json={})
+    idle(web)
+    web.spotify.liked.append(sp_track("again", isrc="X", duration_ms=10_000))
+    web.post("/api/check")
+    idle(web)
+    s = web.get("/api/state").json()
+    assert (s["ready"], s["have"], s["total"]) == (0, 2, 2)
+
+
 def test_missing_and_retry_one(web):
     ready(web)
     web.downloader.plan = {"spotify:track:a": "not_found", "spotify:track:b": "failed"}
