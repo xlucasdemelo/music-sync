@@ -100,7 +100,7 @@ function drawLibrary() {
   const steps = [
     [state.library.dir, "Choose your music folder"],
     [state.spotify.app && state.spotify.signed_in, "Connect Spotify"],
-    [state.soulseek.account, "Add your Soulseek account"],
+    [state.can_download ?? state.soulseek.account, "Add your Soulseek account, or switch on YouTube"],
   ];
   const ready = steps.every(([ok]) => ok);
   $("setup").hidden = ready;

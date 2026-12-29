@@ -330,3 +330,30 @@ def test_switching_youtube_on_offers_the_missing_songs_again(web):
     assert web.post("/api/settings", json={"youtube_enabled": True}).status_code == 200
     s = web.get("/api/state").json()
     assert (s["missing"], s["ready"]) == (0, 3) and web.get("/api/settings").json()["youtube_enabled"] is True
+
+
+def test_container_uses_its_music_folder_by_itself(tmp_path, monkeypatch):
+    music = tmp_path / "music"
+    music.mkdir()
+    db = Database(tmp_path / "x.db")
+    srv.use_container_folder(db)
+    assert db.get_setting("library_dir") is None  # not in a container
+    monkeypatch.setenv("MUSIC_SYNC_LIBRARY", str(tmp_path / "gone"))
+    srv.use_container_folder(db)
+    assert db.get_setting("library_dir") is None
+    monkeypatch.setenv("MUSIC_SYNC_LIBRARY", str(music))
+    (music / ".library.json").write_text("{}")
+    srv.use_container_folder(db)
+    assert db.get_setting("library_dir") is None  # an older library: the page imports it
+    (music / ".library.json").unlink()
+    srv.use_container_folder(db)
+    assert db.get_setting("library_dir") == str(music) and (music / ".music-sync").exists()
+
+
+def test_youtube_alone_is_enough_to_start(web):
+    assert web.get("/api/state").json()["can_download"] is False
+    web.post("/api/settings", json={"youtube_enabled": True})
+    assert web.get("/api/state").json()["can_download"] is True
+    assert web.db.downloader_ids() == ["youtube"]
+    web.post("/api/settings", json={"soulseek_username": "u", "soulseek_password": "p"})
+    assert web.db.downloader_ids() == ["soulseek", "youtube"]

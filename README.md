@@ -4,53 +4,56 @@ Keeps a local MP3 library in step with your Spotify library. It reads your liked
 songs, playlists and saved albums, shows what's new, and downloads what you don't
 have yet, from Soulseek and, if you switch it on, YouTube. Other downloaders can be added.
 
-```bash
-music-sync web    # opens http://127.0.0.1:8765
-```
-
 Only download music you have the right to. What's legal depends on the song's
 licence and your country.
 
 ## Install
 
-You need a Spotify Premium account, a Soulseek account (a new username and password
-creates one at the first login), and either Docker or Python 3.11+.
-
-### With Docker
+**1. Start it.** You need [Docker](https://docs.docker.com/get-docker/). In a terminal:
 
 ```bash
-cp .env.example .env    # then set MUSIC_DIR in it to your music folder
+mkdir music-sync
+cd music-sync
+curl -O https://raw.githubusercontent.com/xlucasdemelo/music-sync/main/compose.yaml
 docker compose up -d
 ```
 
-Open http://127.0.0.1:8765 **on the same computer** and follow the checklist there:
+**2. Open http://127.0.0.1:8765** on the same computer.
 
-1. **Music folder:** `/music` is filled in already; that's your `MUSIC_DIR`.
-2. **Spotify:** on https://developer.spotify.com/dashboard create an app with **Web API**.
-   Under **Redirect URIs** add exactly `http://127.0.0.1:8765/callback`. Paste the app's
-   Client ID into music-sync, save, and sign in.
-3. **Soulseek:** enter your username and password.
+**3. Connect Spotify.** You need Premium, because Spotify asks for it to create an app:
 
-Then press **Check Spotify**, untick what you don't want, and press **Download**. The page
-says how much space the new songs need.
+- On https://developer.spotify.com/dashboard, press **Create app** and choose **Web API**.
+- Under **Redirect URIs** add exactly `http://127.0.0.1:8765/callback`.
+- Copy the app's **Client ID** into music-sync's **Settings**, save, and sign in.
 
-- `docker compose down` stops it. Your settings are kept in a Docker volume; adding `-v`
-  deletes them, but never your music.
-- To update: get the new code, then `docker compose up -d --build`.
-- "Can't write to /music": set `PUID` and `PGID` in `.env` to the numbers `id` shows.
-- On a home server, open the page through an SSH tunnel:
-  `ssh -L 8765:127.0.0.1:8765 your-server`. The page has no password, so don't open the
-  port to your network.
-- Songs are found more often if your router forwards ports 60000 and 60001 to this computer.
+**4. Choose where songs come from**, also under **Settings**: a Soulseek account (any new
+username and password creates one), YouTube, or both.
 
-### With Python
+Now press **Check Spotify**, untick what you don't want, and press **Download**. Your music
+is in the `music` folder next to `compose.yaml`. Come back whenever you like and do the same
+again to get what's new.
+
+### Good to know
+
+- **Another music folder:** change `./music` in `compose.yaml`, then run `docker compose up -d`.
+- **Stop:** `docker compose down`. Your settings are kept; adding `-v` deletes them, but never your music.
+- **Update:** `docker compose pull`, then `docker compose up -d`.
+- **"Can't write to /music":** set `PUID` and `PGID` in `compose.yaml` to the numbers `id` shows.
+- **On a home server:** open the page through `ssh -L 8765:127.0.0.1:8765 your-server`. It has
+  no password, so don't open the port to your network.
+
+### Without Docker
+
+You need Python 3.11+, and for YouTube also `ffmpeg` and Deno or Node.js 22+.
 
 ```bash
+git clone https://github.com/xlucasdemelo/music-sync
+cd music-sync
 python3 -m venv .venv && .venv/bin/pip install .
 .venv/bin/music-sync web
 ```
 
-The checklist is the same, with your real folder instead of `/music`. It can also be done
+The steps are the same, and you also choose your music folder under **Settings**. It can also be done
 from the terminal with `music-sync setup` and `music-sync login`.
 
 ## Use
@@ -84,9 +87,8 @@ Only videos with the right artist, title and length are used, so live versions a
 skipped. The sound is a bit less good than a 320 kbps MP3. Downloading goes against YouTube's
 terms; whether to use it is your decision.
 
-Without Docker it needs `ffmpeg` and either [Deno](https://deno.com) or Node.js 22+. YouTube
-changes often: if it stops working, update with `.venv/bin/pip install -U 'yt-dlp[default]'`
-(with Docker: `docker compose build --pull --no-cache`).
+YouTube changes often. If it stops working, update music-sync (without Docker:
+`.venv/bin/pip install -U 'yt-dlp[default]'`).
 
 ## Navidrome
 
@@ -113,6 +115,7 @@ on the same folder: it won't know about new songs, and both use `.incoming/`.
 
 `.venv/bin/pip install -e '.[dev]'`, then `.venv/bin/pytest`. To add a downloader,
 follow `music_sync/downloaders/base.py` and list it in `music_sync/downloaders/__init__.py`.
+To try your own Docker image: `docker build -t ghcr.io/xlucasdemelo/music-sync .`, then `docker compose up -d`.
 
 ## Licence
 

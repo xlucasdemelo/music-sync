@@ -134,11 +134,18 @@ class Database:
             self._set(key, value)
 
     def downloader_ids(self) -> list[str]:
+        """The ones to use, in order. Soulseek is left out if another one can do without it."""
+        ids = self._switched_on()
+        if len(ids) > 1 and not (self.get_setting("soulseek_username") and self.get_setting("soulseek_password")):
+            ids = [i for i in ids if i != "soulseek"]
+        return ids
+
+    def _switched_on(self) -> list[str]:
         return json.loads(self.get_setting("downloaders") or '["soulseek"]')
 
     def use_downloader(self, downloader: str, on: bool) -> None:
         """A newly added one comes last: it gets what the others couldn't find."""
-        ids = [i for i in self.downloader_ids() if i != downloader or on]
+        ids = [i for i in self._switched_on() if i != downloader or on]
         self.set_setting("downloaders", json.dumps(ids if downloader in ids or not on else [*ids, downloader]))
 
     # ---- what's on Spotify -----------------------------------------------

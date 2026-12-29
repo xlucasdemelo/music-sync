@@ -153,6 +153,8 @@ def test_which_errors_mean_stop(text, blocked):
 
 
 def test_off_until_switched_on(db: Database):
+    db.set_setting("soulseek_username", "u")
+    db.set_setting("soulseek_password", "p")
     assert "youtube" in REGISTRY and [d.id for d in enabled(db)] == ["soulseek"]
     db.use_downloader("youtube", True)
     db.use_downloader("youtube", True)

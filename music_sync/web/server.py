@@ -357,6 +357,8 @@ def create_app(db: Database, data: Path) -> FastAPI:
             "library": library_state(),
             "spotify": {"app": bool(db.get_setting("spotify_client_id")), "signed_in": token_path(data).exists()},
             "soulseek": {"account": bool(db.get_setting("soulseek_username") and db.get_setting("soulseek_password"))},
+            "can_download": ids != ["soulseek"] or bool(
+                db.get_setting("soulseek_username") and db.get_setting("soulseek_password")),
             "last_check": db.get_setting("last_check"),
             "ready": len(needed),
             "ready_bytes": round(sum(t.duration_s or USUAL_LENGTH_S for t in needed) * BYTES_PER_SECOND),
@@ -526,8 +528,20 @@ def create_app(db: Database, data: Path) -> FastAPI:
     return app
 
 
+def use_container_folder(db: Database) -> None:
+    """In Docker the music is always at the same place, so nobody has to type it in."""
+    folder = os.environ.get("MUSIC_SYNC_LIBRARY")
+    if not folder or db.get_setting("library_dir") or (Path(folder) / RECORD_NAME).exists():
+        return
+    try:
+        choose_folder(db, Path(folder))
+    except LibraryUnavailable as e:
+        log.warning("%s", e)  # the settings page shows it when they try
+
+
 def serve(db: Database, data: Path, open_browser: bool = True) -> None:
     import uvicorn
+    use_container_folder(db)
     url = f"http://{HOST}:{PORT}"
     # a container has to listen to more; compose.yaml then only lets this computer in
     listen = os.environ.get("MUSIC_SYNC_LISTEN") or HOST
